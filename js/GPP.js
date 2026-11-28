@@ -559,6 +559,11 @@ const productionAngleStep = Math.PI / 4;
 // UI FUNCTIONS
 ////////////////////////////////////////////////////////
 
+window.loadProduct = () =>
+{
+
+};
+
 window.boardIn = () =>
 {
     if(boardAction !== "outside" || machineRunning)
