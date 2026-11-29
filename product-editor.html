@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product Board Editor</title>
+<style>
+    :root {
+        color-scheme: dark;
+        font-family: Arial, sans-serif;
+        background: #17191d;
+        color: #eef1f5;
+    }
+
+    * { box-sizing: border-box; }
+
+    body { margin: 0; min-width: 760px; height: 100vh; display: flex; flex-direction: column; }
+    button, input, select { font: inherit; }
+    button, .file-button {
+        border: 1px solid #4d5664;
+        border-radius: 5px;
+        padding: 8px 11px;
+        color: #eef1f5;
+        background: #303641;
+        cursor: pointer;
+    }
+    button:hover, .file-button:hover { background: #3c4654; }
+    button.active { background: #2463bd; border-color: #4a91f4; }
+    button.primary { background: #176f55; border-color: #2eae83; }
+    button.danger { background: #733a3a; }
+    input, select {
+        min-width: 0;
+        width: 100%;
+        border: 1px solid #454d58;
+        border-radius: 4px;
+        padding: 7px;
+        background: #202329;
+        color: #eef1f5;
+    }
+    .topbar {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 10px 14px;
+        border-bottom: 1px solid #383d46;
+        background: #202329;
+    }
+    .topbar h1 { margin: 0 8px 0 0; font-size: 17px; white-space: nowrap; }
+    .product-name { width: 200px; }
+    .spacer { flex: 1; }
+    .file-button input { display: none; }
+    main { flex: 1; min-height: 0; display: grid; grid-template-columns: 190px minmax(300px, 1fr) 245px; }
+    aside { padding: 14px; overflow: auto; background: #202329; }
+    aside.left { border-right: 1px solid #383d46; }
+    aside.right { border-left: 1px solid #383d46; }
+    h2 { margin: 0 0 12px; font-size: 14px; }
+    h3 { margin: 19px 0 8px; color: #b7c0cc; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+    .tool-list { display: grid; gap: 7px; }
+    .tool-list button { text-align: left; }
+    .host-picker { margin-top: 16px; }
+    .host-picker label, .field label { display: block; margin-bottom: 5px; color: #b7c0cc; font-size: 12px; }
+    .hint { margin: 14px 0 0; color: #aab2bd; font-size: 12px; line-height: 1.5; }
+    .canvas-wrap { position: relative; min-width: 0; min-height: 0; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+    .object-list { display: grid; gap: 5px; }
+    .object-list button { padding: 7px; text-align: left; font-size: 12px; overflow-wrap: anywhere; }
+    .object-list button.selected { border-color: #68a5ff; background: #263d5c; }
+    .field { margin: 0 0 11px; }
+    .field input, .field select { font-size: 13px; }
+    .coordinates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    #inspector p { margin: 5px 0; color: #aab2bd; font-size: 12px; line-height: 1.45; }
+    #status { min-height: 22px; padding: 5px 14px; color: #aab2bd; background: #202329; border-top: 1px solid #383d46; font-size: 12px; }
+    #status.error { color: #ff9a9a; }
+    #status.success { color: #81ddb9; }
+    @media (max-width: 900px) {
+        main { grid-template-columns: 155px minmax(260px, 1fr) 205px; }
+        aside { padding: 10px; }
+        .product-name { width: 150px; }
+    }
+</style>
+</head>
+<body>
+    <header class="topbar">
+        <h1>Product editor</h1>
+        <input id="productName" class="product-name" aria-label="Product name" value="Untitled Product">
+        <label class="file-button">Upload JSON<input id="uploadFile" type="file" accept=".json,application/json"></label>
+        <button id="downloadButton" type="button">Download JSON</button>
+        <button id="compileButton" type="button">Compile / Validate</button>
+        <span class="spacer"></span>
+        <button id="applyButton" class="primary" type="button">Apply to machine</button>
+        <button id="closeButton" type="button">Close</button>
+    </header>
+    <main>
+        <aside class="left">
+            <h2>Design tools</h2>
+            <div class="tool-list">
+                <button type="button" data-tool="select" class="active">Select / Move</button>
+                <button type="button" data-tool="board">Draw / Replace Board</button>
+                <button type="button" data-tool="circuit">Draw Circuit</button>
+                <button type="button" data-tool="placement">Add Placement</button>
+            </div>
+            <div class="host-picker">
+                <label for="placementHost">Place on</label>
+                <select id="placementHost"></select>
+            </div>
+            <p class="hint">Drag to draw the board or a circuit. Click the board to add a placement. In Select mode, drag circuits and placements to move them; select an item to edit its exact dimensions and coordinates.</p>
+        </aside>
+        <section class="canvas-wrap" aria-label="Board design canvas">
+            <canvas id="designCanvas" aria-label="Product board design"></canvas>
+        </section>
+        <aside class="right">
+            <h2>Product contents</h2>
+            <h3>Board</h3>
+            <div id="boardList" class="object-list"></div>
+            <h3>Circuits</h3>
+            <div id="circuitList" class="object-list"></div>
+            <h3>Placements</h3>
+            <div id="placementList" class="object-list"></div>
+            <h3>Properties</h3>
+            <div id="inspector"></div>
+            <button id="deleteButton" class="danger" type="button" hidden>Delete selected item</button>
+        </aside>
+    </main>
+    <div id="status" role="status" aria-live="polite">Ready. Board coordinates use the bottom-left as (0, 0).</div>
+    <script src="./js/productEditor.js"></script>
+</body>
+</html>

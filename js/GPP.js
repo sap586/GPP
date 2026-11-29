@@ -511,7 +511,7 @@ let movingPart = createPart();
 // PLACEMENTS
 ////////////////////////////////////////////////////////
 
-const placements = [
+let placements = [
     [-10,-3],
     [-8,-3],
     [-3,-3],
@@ -525,6 +525,108 @@ let placementIndex = 0;
 let carried = false;
 
 const placedParts = [];
+
+let productEditorWindow = null;
+let currentProduct = {
+    version: 1,
+    name: "Untitled Product",
+    board: {
+        width: 35,
+        height: 18
+    },
+    circuits: [],
+    placements: placements.map(([x, y], index) => ({
+        id: "placement-" + (index + 1),
+        circuitId: null,
+        x: x + 17.5,
+        y: 9 - y
+    }))
+};
+
+const productCircuitsGroup = new THREE.Group();
+boardGroup.add(productCircuitsGroup);
+
+function isValidProduct(product)
+{
+    if(
+        !product ||
+        product.version !== 1 ||
+        typeof product.name !== "string" ||
+        !product.name.trim() ||
+        !product.board ||
+        !Number.isFinite(product.board.width) ||
+        !Number.isFinite(product.board.height) ||
+        product.board.width <= 0 ||
+        product.board.height <= 0 ||
+        !Array.isArray(product.circuits) ||
+        !Array.isArray(product.placements)
+    )
+    {
+        return false;
+    }
+
+    const ids = new Set();
+    for(const circuit of product.circuits)
+    {
+        if(
+            !circuit ||
+            typeof circuit.id !== "string" ||
+            !circuit.id ||
+            ids.has(circuit.id) ||
+            typeof circuit.name !== "string" ||
+            !circuit.name.trim() ||
+            ![circuit.x, circuit.y, circuit.width, circuit.height].every(Number.isFinite) ||
+            circuit.x < 0 ||
+            circuit.y < 0 ||
+            circuit.width <= 0 ||
+            circuit.height <= 0 ||
+            circuit.x + circuit.width > product.board.width ||
+            circuit.y + circuit.height > product.board.height
+        )
+        {
+            return false;
+        }
+        ids.add(circuit.id);
+    }
+
+    for(const placement of product.placements)
+    {
+        if(
+            !placement ||
+            typeof placement.id !== "string" ||
+            !placement.id ||
+            ids.has(placement.id) ||
+            !Number.isFinite(placement.x) ||
+            !Number.isFinite(placement.y) ||
+            placement.x < 0 ||
+            placement.y < 0
+        )
+        {
+            return false;
+        }
+        ids.add(placement.id);
+
+        if(placement.circuitId)
+        {
+            const circuit = product.circuits.find(
+                (item) => item.id === placement.circuitId
+            );
+            if(!circuit || placement.x > circuit.width || placement.y > circuit.height)
+            {
+                return false;
+            }
+        }
+        else if(
+            placement.x > product.board.width ||
+            placement.y > product.board.height
+        )
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
 
 ////////////////////////////////////////////////////////
 // MACHINE STATE
@@ -561,8 +663,134 @@ const productionAngleStep = Math.PI / 4;
 
 window.loadProduct = () =>
 {
+    productEditorWindow = window.open(
+        new URL("./product-editor.html", window.location.href).href,
+        "gppProductEditor",
+        "width=1280,height=900,resizable=yes,scrollbars=yes"
+    );
 
+    if(!productEditorWindow)
+    {
+        window.alert("The product editor popup was blocked. Allow popups for this site and try again.");
+    }
 };
+
+window.addEventListener("message", (event) =>
+{
+    if(
+        event.origin !== window.location.origin ||
+        event.source !== productEditorWindow
+    )
+    {
+        return;
+    }
+
+    if(event.data && event.data.type === "gpp-product-editor-ready")
+    {
+        productEditorWindow.postMessage(
+            {
+                type: "gpp-product-editor-data",
+                product: currentProduct
+            },
+            window.location.origin
+        );
+        return;
+    }
+
+    if(!event.data || event.data.type !== "gpp-product-editor-save")
+    {
+        return;
+    }
+
+    if(boardAction !== "outside" || machineRunning || carried)
+    {
+        productEditorWindow.postMessage(
+            {
+                type: "gpp-product-editor-result",
+                success: false,
+                message: "Move the board out and stop the machine before applying a product."
+            },
+            window.location.origin
+        );
+        return;
+    }
+
+    const product = event.data.product;
+    if(!isValidProduct(product))
+    {
+        productEditorWindow.postMessage(
+            {
+                type: "gpp-product-editor-result",
+                success: false,
+                message: "The product data is incomplete or invalid."
+            },
+            window.location.origin
+        );
+        return;
+    }
+
+    currentProduct = product;
+    pcbArea.geometry.dispose();
+    pcbArea.geometry = new THREE.BoxGeometry(
+        product.board.width,
+        1,
+        product.board.height
+    );
+
+    while(productCircuitsGroup.children.length > 0)
+    {
+        const circuitMesh = productCircuitsGroup.children[0];
+        productCircuitsGroup.remove(circuitMesh);
+        circuitMesh.geometry.dispose();
+        circuitMesh.material.dispose();
+    }
+
+    for(const circuit of product.circuits)
+    {
+        const circuitMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(
+                circuit.width,
+                0.12,
+                circuit.height
+            ),
+            new THREE.MeshStandardMaterial({
+                color: 0x9977dd
+            })
+        );
+
+        circuitMesh.position.set(
+            circuit.x + circuit.width / 2 - product.board.width / 2,
+            2.06,
+            product.board.height / 2 - circuit.y - circuit.height / 2
+        );
+        productCircuitsGroup.add(circuitMesh);
+    }
+
+    placements = product.placements.map((placement) =>
+    {
+        const circuit = placement.circuitId
+            ? product.circuits.find((item) => item.id === placement.circuitId)
+            : null;
+
+        return [
+            placement.x + (circuit ? circuit.x : 0) - product.board.width / 2,
+            product.board.height / 2 - placement.y - (circuit ? circuit.y : 0)
+        ];
+    });
+
+    placementIndex = 0;
+    clearPlacedParts();
+    state = "moveToPick";
+
+    productEditorWindow.postMessage(
+        {
+            type: "gpp-product-editor-result",
+            success: true,
+            message: "Product applied to the machine."
+        },
+        window.location.origin
+    );
+});
 
 window.boardIn = () =>
 {
