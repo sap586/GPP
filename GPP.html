@@ -41,6 +41,18 @@ button:hover{
     background:#4b84f1;
 }
 
+button:disabled{
+    background:#454545;
+    color:#aaa;
+    cursor:not-allowed;
+}
+
+button.tray-ready{
+    background:#d49a24;
+    color:#171717;
+    box-shadow:0 0 0 2px #ffd45c;
+}
+
 </style>
 
 </head>
@@ -75,6 +87,10 @@ button:hover{
 
     <button onclick="stopMachine()">
         Stop
+    </button>
+
+    <button id="cycleTrayButton" onclick="cycleTray()" disabled>
+        Cycle tray
     </button>
 
     <br><br>

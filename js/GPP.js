@@ -121,6 +121,32 @@ feederTop.position.z = 20;
 
 scene.add(feederTop);
 
+const FEEDER_WIDTH = 40;
+const FEEDER_DEPTH = 10;
+const FEEDER_SNAP_DIVISIONS = 36;
+const feederSnapGuides = new THREE.Group();
+const feederGuideMaterial = new THREE.LineBasicMaterial({
+    color: 0xa9c8ff,
+    transparent: true,
+    opacity: 0.22
+});
+for(const feederZ of [-20, 20])
+{
+    const guidePoints = [];
+    for(let division = 0; division <= FEEDER_SNAP_DIVISIONS; division++)
+    {
+        const x = -FEEDER_WIDTH / 2 + division * FEEDER_WIDTH / FEEDER_SNAP_DIVISIONS;
+        guidePoints.push(
+            x, 1.005, feederZ - FEEDER_DEPTH / 2,
+            x, 1.005, feederZ + FEEDER_DEPTH / 2
+        );
+    }
+    const guideGeometry = new THREE.BufferGeometry();
+    guideGeometry.setAttribute("position", new THREE.Float32BufferAttribute(guidePoints, 3));
+    feederSnapGuides.add(new THREE.LineSegments(guideGeometry, feederGuideMaterial));
+}
+scene.add(feederSnapGuides);
+
 ////////////////////////////////////////////////////////
 // PCB AREA
 ////////////////////////////////////////////////////////
@@ -523,6 +549,7 @@ let placements = [
 
 let placementIndex = 0;
 let carried = false;
+let matrixTrayPocketIndex = 0;
 
 const placedParts = [];
 
@@ -540,11 +567,368 @@ let currentProduct = {
         circuitId: null,
         x: x + 17.5,
         y: 9 - y
-    }))
+    })),
+    matrixTray: {
+        enabled: false,
+        rows: 5,
+        columns: 5,
+        startCorner: "top-left",
+        serpentine: true
+    }
 };
 
 const productCircuitsGroup = new THREE.Group();
 boardGroup.add(productCircuitsGroup);
+const matrixTrayGroup = new THREE.Group();
+scene.add(matrixTrayGroup);
+let matrixTrayPartMesh = null;
+let matrixTrayPocketPositions = [];
+let matrixTrayPosition = { x: 0, z: -20 };
+let trayDrag = null;
+let trayPointerDown = false;
+const trayRaycaster = new THREE.Raycaster();
+const trayPointer = new THREE.Vector2();
+const trayDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.22);
+const trayDragPoint = new THREE.Vector3();
+
+try
+{
+    const savedPosition = JSON.parse(localStorage.getItem("gpp-matrix-tray-position"));
+    if(savedPosition && Number.isFinite(savedPosition.x) && Number.isFinite(savedPosition.z))
+    {
+        matrixTrayPosition = savedPosition;
+    }
+}
+catch(error)
+{
+    matrixTrayPosition = { x: 0, z: -20 };
+}
+
+function matrixTraySettings()
+{
+    return currentProduct.matrixTray || {
+        enabled: false,
+        rows: 5,
+        columns: 5,
+        startCorner: "top-left",
+        serpentine: true
+    };
+}
+
+function matrixTrayCapacity()
+{
+    const tray = matrixTraySettings();
+    return tray.rows * tray.columns;
+}
+
+function matrixTrayLayout(tray)
+{
+    const pitch = Math.min(1.3, 38 / tray.columns, 8 / tray.rows);
+    const width = pitch * tray.columns;
+    const depth = pitch * tray.rows;
+    return {
+        pitch,
+        width,
+        depth,
+        left: -width / 2,
+        top: depth / 2
+    };
+}
+
+function matrixTrayPocketPosition(index, tray)
+{
+    const layout = matrixTrayLayout(tray);
+    const rowStep = Math.floor(index / tray.columns);
+    let columnStep = index % tray.columns;
+    const startsRight = tray.startCorner.endsWith("right");
+    const startsBottom = tray.startCorner.startsWith("bottom");
+    if(tray.serpentine && rowStep % 2 === 1)
+    {
+        columnStep = tray.columns - 1 - columnStep;
+    }
+
+    const row = startsBottom ? tray.rows - 1 - rowStep : rowStep;
+    const column = startsRight ? tray.columns - 1 - columnStep : columnStep;
+    return {
+        x: layout.left + (column + 0.5) * layout.pitch,
+        z: layout.top - (row + 0.5) * layout.pitch
+    };
+}
+
+function boundedMatrixTrayPosition(x, z, tray)
+{
+    const layout = matrixTrayLayout(tray);
+    const halfWidth = FEEDER_WIDTH / 2;
+    const halfDepth = FEEDER_DEPTH / 2;
+    return {
+        x: THREE.MathUtils.clamp(
+            x,
+            -halfWidth + layout.width / 2,
+            halfWidth - layout.width / 2
+        ),
+        z: THREE.MathUtils.clamp(
+            z,
+            -20 - halfDepth + layout.depth / 2,
+            -20 + halfDepth - layout.depth / 2
+        )
+    };
+}
+
+function snapMatrixTrayX(x, tray)
+{
+    const divisionWidth = FEEDER_WIDTH / FEEDER_SNAP_DIVISIONS;
+    const snappedX = -FEEDER_WIDTH / 2 +
+        Math.round((x + FEEDER_WIDTH / 2) / divisionWidth) * divisionWidth;
+    return boundedMatrixTrayPosition(snappedX, matrixTrayPosition.z, tray).x;
+}
+
+function worldMatrixTrayPocketPosition(index, tray)
+{
+    const pocket = matrixTrayPocketPosition(index, tray);
+    return {
+        x: matrixTrayPosition.x + pocket.x,
+        z: matrixTrayPosition.z + pocket.z
+    };
+}
+
+function saveMatrixTrayPosition()
+{
+    try
+    {
+        localStorage.setItem("gpp-matrix-tray-position", JSON.stringify(matrixTrayPosition));
+    }
+    catch(error)
+    {
+        // The current machine session still keeps the tray position in memory.
+    }
+}
+
+function setTrayPointerRay(event)
+{
+    const rect = renderer.domElement.getBoundingClientRect();
+    trayPointer.set(
+        (event.clientX - rect.left) / rect.width * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    trayRaycaster.setFromCamera(trayPointer, camera);
+}
+
+function pointerHitsMatrixTray(event)
+{
+    if(!matrixTraySettings().enabled || matrixTrayGroup.children.length === 0)
+    {
+        return false;
+    }
+    setTrayPointerRay(event);
+    return trayRaycaster.intersectObjects(matrixTrayGroup.children, false).length > 0;
+}
+
+renderer.domElement.addEventListener("pointerdown", (event) =>
+{
+    if(event.button !== 0 || !pointerHitsMatrixTray(event))
+    {
+        return;
+    }
+    trayPointerDown = true;
+    setTrayPointerRay(event);
+    if(!trayRaycaster.ray.intersectPlane(trayDragPlane, trayDragPoint))
+    {
+        return;
+    }
+    trayDrag = {
+        pointerId: event.pointerId,
+        offsetX: matrixTrayPosition.x - trayDragPoint.x,
+        offsetZ: matrixTrayPosition.z - trayDragPoint.z
+    };
+    renderer.domElement.setPointerCapture(event.pointerId);
+    renderer.domElement.style.cursor = "grabbing";
+    event.preventDefault();
+});
+
+renderer.domElement.addEventListener("pointermove", (event) =>
+{
+    if(!trayDrag || trayDrag.pointerId !== event.pointerId)
+    {
+        if(!trayDrag)
+        {
+            renderer.domElement.style.cursor = pointerHitsMatrixTray(event)
+                ? "grab"
+                : "default";
+        }
+        return;
+    }
+    setTrayPointerRay(event);
+    if(!trayRaycaster.ray.intersectPlane(trayDragPlane, trayDragPoint))
+    {
+        return;
+    }
+    const position = boundedMatrixTrayPosition(
+        trayDragPoint.x + trayDrag.offsetX,
+        trayDragPoint.z + trayDrag.offsetZ,
+        matrixTraySettings()
+    );
+    matrixTrayPosition = position;
+    matrixTrayGroup.position.set(position.x, 0, position.z);
+    event.preventDefault();
+});
+
+function finishTrayDrag(event)
+{
+    if(trayDrag && trayDrag.pointerId === event.pointerId)
+    {
+        const tray = matrixTraySettings();
+        matrixTrayPosition.x = snapMatrixTrayX(matrixTrayPosition.x, tray);
+        matrixTrayPosition = boundedMatrixTrayPosition(
+            matrixTrayPosition.x,
+            matrixTrayPosition.z,
+            tray
+        );
+        matrixTrayGroup.position.set(matrixTrayPosition.x, 0, matrixTrayPosition.z);
+        saveMatrixTrayPosition();
+        trayDrag = null;
+        event.preventDefault();
+    }
+    trayPointerDown = false;
+}
+
+renderer.domElement.addEventListener("pointerup", finishTrayDrag);
+renderer.domElement.addEventListener("pointercancel", finishTrayDrag);
+
+function updateMatrixTrayParts()
+{
+    if(!matrixTrayPartMesh)
+    {
+        return;
+    }
+    const matrix = new THREE.Matrix4();
+    const scale = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    const position = new THREE.Vector3();
+    for(let index = 0; index < matrixTrayPocketPositions.length; index++)
+    {
+        const pocket = matrixTrayPocketPositions[index];
+        position.set(pocket.x, 1.48, pocket.z);
+        scale.set(pocket.width, 0.45, pocket.depth);
+        if(index < matrixTrayPocketIndex)
+        {
+            scale.set(0, 0, 0);
+        }
+        matrix.compose(position, quaternion, scale);
+        matrixTrayPartMesh.setMatrixAt(index, matrix);
+    }
+    matrixTrayPartMesh.instanceMatrix.needsUpdate = true;
+}
+
+function renderMatrixTray()
+{
+    while(matrixTrayGroup.children.length > 0)
+    {
+        const child = matrixTrayGroup.children[0];
+        matrixTrayGroup.remove(child);
+        child.geometry.dispose();
+        if(Array.isArray(child.material))
+        {
+            child.material.forEach((material) => material.dispose());
+        }
+        else
+        {
+            child.material.dispose();
+        }
+    }
+    matrixTrayPartMesh = null;
+    matrixTrayPocketPositions = [];
+    const tray = matrixTraySettings();
+    if(!tray.enabled)
+    {
+        renderer.domElement.style.cursor = "default";
+        updateTrayCycleButton();
+        return;
+    }
+
+    const layout = matrixTrayLayout(tray);
+    const base = new THREE.Mesh(
+        new THREE.BoxGeometry(
+            layout.width + 0.2,
+            0.18,
+            layout.depth + 0.2
+        ),
+        new THREE.MeshStandardMaterial({ color: 0x303840, metalness: 0.25, roughness: 0.65 })
+    );
+    base.position.set(0, 1.12, 0);
+    matrixTrayGroup.add(base);
+
+    const gridPoints = [];
+    for(let column = 0; column <= tray.columns; column++)
+    {
+        const x = layout.left + column * layout.pitch;
+        gridPoints.push(
+            x, 1.22, layout.top - layout.depth,
+            x, 1.22, layout.top
+        );
+    }
+    for(let row = 0; row <= tray.rows; row++)
+    {
+        const z = layout.top - row * layout.pitch;
+        gridPoints.push(
+            layout.left, 1.22, z,
+            layout.left + layout.width, 1.22, z
+        );
+    }
+    const gridGeometry = new THREE.BufferGeometry();
+    gridGeometry.setAttribute("position", new THREE.Float32BufferAttribute(gridPoints, 3));
+    matrixTrayGroup.add(new THREE.LineSegments(
+        gridGeometry,
+        new THREE.LineBasicMaterial({ color: 0xaeb8c2 })
+    ));
+
+    const capacity = tray.rows * tray.columns;
+    const partWidth = layout.pitch * 0.86;
+    const partDepth = layout.pitch * 0.86;
+    for(let index = 0; index < capacity; index++)
+    {
+        const pocket = matrixTrayPocketPosition(index, tray);
+        matrixTrayPocketPositions.push({
+            ...pocket,
+            width: partWidth,
+            depth: partDepth
+        });
+    }
+    matrixTrayPartMesh = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshStandardMaterial({ color: 0xffc247, metalness: 0.15, roughness: 0.45 }),
+        capacity
+    );
+    matrixTrayPartMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    matrixTrayGroup.add(matrixTrayPartMesh);
+    matrixTrayPosition = boundedMatrixTrayPosition(
+        matrixTrayPosition.x,
+        matrixTrayPosition.z,
+        tray
+    );
+    matrixTrayGroup.position.set(matrixTrayPosition.x, 0, matrixTrayPosition.z);
+    renderer.domElement.style.cursor = "grab";
+    saveMatrixTrayPosition();
+    updateMatrixTrayParts();
+    updateTrayCycleButton();
+}
+
+function updateMovingPartVisibility()
+{
+    movingPart.visible = carried || !matrixTraySettings().enabled;
+}
+
+function updateTrayCycleButton()
+{
+    const button = document.getElementById("cycleTrayButton");
+    if(!button)
+    {
+        return;
+    }
+    const empty = matrixTraySettings().enabled &&
+        matrixTrayPocketIndex >= matrixTrayCapacity();
+    button.disabled = !empty;
+    button.classList.toggle("tray-ready", empty);
+}
 
 function isValidProduct(product)
 {
@@ -563,6 +947,21 @@ function isValidProduct(product)
     )
     {
         return false;
+    }
+
+    if(product.matrixTray)
+    {
+        const tray = product.matrixTray;
+        if(
+            typeof tray.enabled !== "boolean" ||
+            !Number.isInteger(tray.rows) || tray.rows < 1 || tray.rows > 50 ||
+            !Number.isInteger(tray.columns) || tray.columns < 1 || tray.columns > 50 ||
+            !["top-left", "top-right", "bottom-left", "bottom-right"].includes(tray.startCorner) ||
+            typeof tray.serpentine !== "boolean"
+        )
+        {
+            return false;
+        }
     }
 
     const ids = new Set();
@@ -779,6 +1178,9 @@ window.addEventListener("message", (event) =>
     });
 
     placementIndex = 0;
+    matrixTrayPocketIndex = 0;
+    renderMatrixTray();
+    updateMovingPartVisibility();
     clearPlacedParts();
     state = "moveToPick";
 
@@ -850,12 +1252,42 @@ window.startMachine = () =>
         return;
     }
 
+    if(matrixTraySettings().enabled && matrixTrayPocketIndex >= matrixTrayCapacity())
+    {
+        updateTrayCycleButton();
+        console.warn("The matrix tray is empty. Cycle the tray before continuing.");
+        return;
+    }
+
     machineRunning = true;
+    updateTrayCycleButton();
 };
 
 window.stopMachine = () =>
 {
     machineRunning = false;
+    updateTrayCycleButton();
+};
+
+window.cycleTray = () =>
+{
+    if(
+        !matrixTraySettings().enabled ||
+        matrixTrayPocketIndex < matrixTrayCapacity()
+    )
+    {
+        return;
+    }
+    matrixTrayPocketIndex = 0;
+    updateMatrixTrayParts();
+    updateTrayCycleButton();
+    if(
+        !machineRunning && boardAction === "ready" &&
+        placementIndex < placements.length
+    )
+    {
+        machineRunning = true;
+    }
 };
 
 window.setTopView = () =>
@@ -892,10 +1324,22 @@ function machineCycle()
     // stop if all placements are done
     if (placementIndex >= placements.length) {
         machineRunning = false;
+        updateTrayCycleButton();
         return;
     }
-    const pickX = 0;
-    const pickZ = -20;
+    const tray = matrixTraySettings();
+    if(
+        tray.enabled && matrixTrayPocketIndex >= matrixTrayCapacity() &&
+        !carried
+    )
+    {
+        machineRunning = false;
+        updateTrayCycleButton();
+        return;
+    }
+    const pick = tray.enabled
+        ? worldMatrixTrayPocketPosition(matrixTrayPocketIndex, tray)
+        : { x: 0, z: -20 };
 
     const target = placements[placementIndex];
 
@@ -909,14 +1353,14 @@ function machineCycle()
     if(state === "moveToPick")
     {
         gantry.position.x +=
-            (pickX - gantry.position.x) * 0.05;
+            (pick.x - gantry.position.x) * 0.05;
 
         gantry.position.z +=
-            (pickZ - gantry.position.z) * 0.05;
+            (pick.z - gantry.position.z) * 0.05;
 
         if(
-            Math.abs(gantry.position.x - pickX) < 0.2 &&
-            Math.abs(gantry.position.z - pickZ) < 0.2
+            Math.abs(gantry.position.x - pick.x) < 0.2 &&
+            Math.abs(gantry.position.z - pick.z) < 0.2
         )
         {
             state = "pick";
@@ -935,6 +1379,12 @@ function machineCycle()
         if(nozzle.scale.y > 1.95)
         {
             carried = true;
+            if(tray.enabled)
+            {
+                matrixTrayPocketIndex++;
+                updateMatrixTrayParts();
+                updateTrayCycleButton();
+            }
             state = "moveToPlace";
         }
     }
@@ -1014,9 +1464,13 @@ function machineCycle()
             state = "moveToPick";
 
             // stop if all placements are done
-            if (placementIndex >= placements.length) {
+            if(
+                placementIndex >= placements.length ||
+                (tray.enabled && matrixTrayPocketIndex >= matrixTrayCapacity())
+            ) {
                 machineRunning = false;
             }
+            updateTrayCycleButton();
         }
     }
 
@@ -1247,6 +1701,7 @@ function animate()
     {
         machineCycle();
     }
+    updateMovingPartVisibility();
 
     if(viewMode === "top")
     {
@@ -1399,6 +1854,9 @@ window.addEventListener("mousedown", (e) =>
     if(viewMode !== "production")
         return;
 
+    if(trayPointerDown)
+        return;
+
     if(e.button === 0)
         mouseDown = true;
 });
@@ -1411,6 +1869,9 @@ window.addEventListener("mouseup", () =>
 window.addEventListener("mousemove", (e) =>
 {
     if(viewMode !== "production")
+        return;
+
+    if(trayPointerDown || trayDrag)
         return;
 
     if(!mouseDown)

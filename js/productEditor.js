@@ -12,7 +12,14 @@ let product = {
     name: "Untitled Product",
     board: { width: 35, height: 18 },
     circuits: [],
-    placements: []
+    placements: [],
+    matrixTray: {
+        enabled: false,
+        rows: 5,
+        columns: 5,
+        startCorner: "top-left",
+        serpentine: true
+    }
 };
 let activeTool = "select";
 let selected = { type: "board", id: "board" };
@@ -360,6 +367,20 @@ function updateHostSelect()
 function renderPanels()
 {
     nameInput.value = product.name;
+    const matrixTray = product.matrixTray || {
+        enabled: false,
+        rows: 5,
+        columns: 5,
+        startCorner: "top-left",
+        serpentine: true
+    };
+    product.matrixTray = matrixTray;
+    document.getElementById("matrixTrayEnabled").checked = matrixTray.enabled;
+    document.getElementById("matrixTrayOptions").hidden = !matrixTray.enabled;
+    document.getElementById("matrixTrayRows").value = matrixTray.rows;
+    document.getElementById("matrixTrayColumns").value = matrixTray.columns;
+    document.getElementById("matrixTrayCorner").value = matrixTray.startCorner;
+    document.getElementById("matrixTraySerpentine").checked = matrixTray.serpentine;
     renderList(document.getElementById("boardList"), "board", [
         { id: "board", name: "Board (" + product.board.width + " × " + product.board.height + ")" }
     ]);
@@ -665,6 +686,32 @@ document.getElementById("deleteButton").addEventListener("click", () =>
     renderPanels();
 });
 
+document.getElementById("matrixTrayEnabled").addEventListener("change", (event) =>
+{
+    product.matrixTray.enabled = event.target.checked;
+    document.getElementById("matrixTrayOptions").hidden = !event.target.checked;
+});
+
+document.getElementById("matrixTrayRows").addEventListener("change", (event) =>
+{
+    product.matrixTray.rows = Number(event.target.value);
+});
+
+document.getElementById("matrixTrayColumns").addEventListener("change", (event) =>
+{
+    product.matrixTray.columns = Number(event.target.value);
+});
+
+document.getElementById("matrixTrayCorner").addEventListener("change", (event) =>
+{
+    product.matrixTray.startCorner = event.target.value;
+});
+
+document.getElementById("matrixTraySerpentine").addEventListener("change", (event) =>
+{
+    product.matrixTray.serpentine = event.target.checked;
+});
+
 function validateProduct(candidate)
 {
     if(!candidate || candidate.version !== 1)
@@ -684,6 +731,18 @@ function validateProduct(candidate)
     if(!Array.isArray(candidate.circuits) || !Array.isArray(candidate.placements))
     {
         return "Product circuits and placements must be lists.";
+    }
+    if(candidate.matrixTray)
+    {
+        const tray = candidate.matrixTray;
+        if(typeof tray.enabled !== "boolean" ||
+           !Number.isInteger(tray.rows) || tray.rows < 1 || tray.rows > 50 ||
+           !Number.isInteger(tray.columns) || tray.columns < 1 || tray.columns > 50 ||
+           !["top-left", "top-right", "bottom-left", "bottom-right"].includes(tray.startCorner) ||
+           typeof tray.serpentine !== "boolean")
+        {
+            return "Matrix tray settings need valid dimensions, a start corner, and a serpentine setting.";
+        }
     }
 
     const ids = new Set();

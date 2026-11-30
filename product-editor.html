@@ -57,6 +57,9 @@
     h3 { margin: 19px 0 8px; color: #b7c0cc; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
     .tool-list { display: grid; gap: 7px; }
     .tool-list button { text-align: left; }
+        .matrix-tray-controls { margin-top: 12px; }
+        .check-field { display: flex; align-items: center; gap: 7px; margin-bottom: 9px; color: #b7c0cc; font-size: 12px; }
+        .check-field input { width: auto; margin: 0; accent-color: #3a9d77; }
     .host-picker { margin-top: 16px; }
     .host-picker label, .field label { display: block; margin-bottom: 5px; color: #b7c0cc; font-size: 12px; }
     .hint { margin: 14px 0 0; color: #aab2bd; font-size: 12px; line-height: 1.5; }
@@ -98,6 +101,25 @@
                 <button type="button" data-tool="board">Draw / Replace Board</button>
                 <button type="button" data-tool="circuit">Draw Circuit</button>
                 <button type="button" data-tool="placement">Add Placement</button>
+            </div>
+            <div class="matrix-tray-controls">
+                <label class="check-field"><input id="matrixTrayEnabled" type="checkbox"> Matrix tray feeder</label>
+                <div id="matrixTrayOptions" class="matrix-tray-options" hidden>
+                    <div class="coordinates">
+                        <div class="field"><label for="matrixTrayRows">Rows</label><input id="matrixTrayRows" type="number" min="1" max="50" step="1" value="5"></div>
+                        <div class="field"><label for="matrixTrayColumns">Columns</label><input id="matrixTrayColumns" type="number" min="1" max="50" step="1" value="5"></div>
+                    </div>
+                    <div class="field">
+                        <label for="matrixTrayCorner">Start picking from</label>
+                        <select id="matrixTrayCorner">
+                            <option value="top-left">Top-left</option>
+                            <option value="top-right">Top-right</option>
+                            <option value="bottom-left">Bottom-left</option>
+                            <option value="bottom-right">Bottom-right</option>
+                        </select>
+                    </div>
+                    <label class="check-field"><input id="matrixTraySerpentine" type="checkbox" checked> Serpentine pick</label>
+                </div>
             </div>
             <div class="host-picker">
                 <label for="placementHost">Place on</label>
