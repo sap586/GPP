@@ -13,6 +13,13 @@ let product = {
     name: "Untitled Product",
     board: { width: 35, height: 18 },
     component: { width: 1, height: 1, length: 1 },
+    selectivePlacement: {
+        enabled: false,
+        bufferLocations: [false, false, false],
+        patchCategories: [],
+        interposerCategories: [],
+        avoidingPriorities: []
+    },
     circuits: [],
     placements: [],
     matrixTray: {
@@ -27,6 +34,33 @@ let activeTool = "select";
 let selected = { type: "board", id: "board" };
 let drag = null;
 let view = { width: 0, height: 0, scale: 1, left: 0, top: 0 };
+let editingCategoryType = "patch";
+let categoryDraft = [];
+
+function defaultSelectivePlacement()
+{
+    return {
+        enabled: false,
+        bufferLocations: [false, false, false],
+        patchCategories: [],
+        interposerCategories: [],
+        avoidingPriorities: []
+    };
+}
+
+function ensureSelectivePlacement()
+{
+    if(!product.selectivePlacement)
+    {
+        product.selectivePlacement = defaultSelectivePlacement();
+    }
+    product.selectivePlacement.bufferLocations = [0, 1, 2].map((index) =>
+        Boolean(product.selectivePlacement.bufferLocations?.[index])
+    );
+    product.selectivePlacement.patchCategories ||= [];
+    product.selectivePlacement.interposerCategories ||= [];
+    product.selectivePlacement.avoidingPriorities ||= [];
+}
 
 function setStatus(message, kind)
 {
@@ -366,10 +400,312 @@ function updateHostSelect()
         : "";
 }
 
+function categoryCollection(type)
+{
+    return type === "patch"
+        ? product.selectivePlacement.patchCategories
+        : product.selectivePlacement.interposerCategories;
+}
+
+function nextCategoryId(type, categories)
+{
+    const prefix = type === "patch" ? "P" : "I";
+    const largest = categories.reduce((max, category) =>
+    {
+        const match = new RegExp("^" + prefix + "(\\d+)$").exec(category.id);
+        return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+    return prefix + (largest + 1);
+}
+
+function nextPriorityId(priorities)
+{
+    const largest = priorities.reduce((max, priority) =>
+    {
+        const match = /^AP(\d+)$/.exec(priority.id);
+        return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+    return "AP" + (largest + 1);
+}
+
+function categoryLabel(category)
+{
+    return category.id + " [" + category.min + ", " + category.max + ")";
+}
+
+function priorityPairExists(patchCategory, interposerCategory, exceptId)
+{
+    return product.selectivePlacement.avoidingPriorities.some((priority) =>
+        priority.id !== exceptId &&
+        (priority.patchCategory || null) === (patchCategory || null) &&
+        (priority.interposerCategory || null) === (interposerCategory || null)
+    );
+}
+
+function addPriorityForCategory(type, categoryId)
+{
+    const patchCategory = type === "patch" ? categoryId : null;
+    const interposerCategory = type === "interposer" ? categoryId : null;
+    if(priorityPairExists(patchCategory, interposerCategory))
+    {
+        return;
+    }
+    const priorities = product.selectivePlacement.avoidingPriorities;
+    priorities.push({
+        id: nextPriorityId(priorities),
+        patchCategory,
+        interposerCategory
+    });
+}
+
+function renderAvoidingPriorities()
+{
+    ensureSelectivePlacement();
+    const body = document.getElementById("avoidingPriorityRows");
+    body.replaceChildren();
+    for(const priority of product.selectivePlacement.avoidingPriorities)
+    {
+        const row = document.createElement("tr");
+        const idCell = document.createElement("td");
+        idCell.textContent = priority.id;
+        row.appendChild(idCell);
+
+        for(const [key, type] of [
+            ["patchCategory", "patch"],
+            ["interposerCategory", "interposer"]
+        ])
+        {
+            const cell = document.createElement("td");
+            const select = document.createElement("select");
+            select.className = "category-select";
+            const uncategorized = document.createElement("option");
+            uncategorized.value = "";
+            uncategorized.textContent = "Uncategorized";
+            select.appendChild(uncategorized);
+            for(const category of categoryCollection(type))
+            {
+                const option = document.createElement("option");
+                option.value = category.id;
+                option.textContent = categoryLabel(category);
+                select.appendChild(option);
+            }
+            select.value = priority[key] || "";
+            select.addEventListener("change", () =>
+            {
+                const previousValue = priority[key] || null;
+                const nextValue = select.value || null;
+                const nextPatch = key === "patchCategory"
+                    ? nextValue
+                    : priority.patchCategory || null;
+                const nextInterposer = key === "interposerCategory"
+                    ? nextValue
+                    : priority.interposerCategory || null;
+                if(priorityPairExists(nextPatch, nextInterposer, priority.id))
+                {
+                    document.getElementById("avoidingPriorityError").textContent =
+                        "That patch/interposer pair already exists.";
+                    select.value = previousValue || "";
+                    return;
+                }
+                priority[key] = nextValue;
+                document.getElementById("avoidingPriorityError").textContent = "";
+                renderAvoidingPriorities();
+            });
+            cell.appendChild(select);
+            row.appendChild(cell);
+        }
+
+        const removeCell = document.createElement("td");
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "icon-button";
+        removeButton.textContent = "Remove";
+        removeButton.setAttribute("aria-label", "Remove " + priority.id);
+        removeButton.addEventListener("click", () =>
+        {
+            product.selectivePlacement.avoidingPriorities =
+                product.selectivePlacement.avoidingPriorities.filter((item) => item.id !== priority.id);
+            renderAvoidingPriorities();
+        });
+        removeCell.appendChild(removeButton);
+        row.appendChild(removeCell);
+        body.appendChild(row);
+    }
+}
+
+function renderCategoryDraft()
+{
+    const body = document.getElementById("categoryRows");
+    body.replaceChildren();
+    for(const category of categoryDraft)
+    {
+        const row = document.createElement("tr");
+        const name = document.createElement("td");
+        name.textContent = category.id;
+        row.appendChild(name);
+        for(const key of ["min", "max"])
+        {
+            const cell = document.createElement("td");
+            const input = document.createElement("input");
+            input.className = "range-input";
+            input.type = "number";
+            input.min = "-255";
+            input.max = "255";
+            input.step = "any";
+            input.value = category[key] ?? "";
+            input.setAttribute("aria-label", category.id + " " + key);
+            input.addEventListener("input", () =>
+            {
+                category[key] = input.value;
+                const opposite = key === "min" ? "max" : "min";
+                if(input.value.trim() !== "" &&
+                   (category[opposite] == null || String(category[opposite]).trim() === ""))
+                {
+                    category[opposite] = opposite === "min" ? "-255" : "255";
+                    const oppositeInput = key === "min"
+                        ? row.querySelectorAll("input")[1]
+                        : row.querySelectorAll("input")[0];
+                    oppositeInput.value = category[opposite];
+                }
+                document.getElementById("categoryError").textContent = "";
+            });
+            input.addEventListener("blur", () =>
+            {
+                if(input.value.trim() === "")
+                {
+                    const opposite = key === "min" ? "max" : "min";
+                    if(category[opposite] !== "" && category[opposite] != null)
+                    {
+                        category[key] = key === "min" ? "-255" : "255";
+                        input.value = category[key];
+                    }
+                }
+            });
+            cell.appendChild(input);
+            row.appendChild(cell);
+        }
+        const removeCell = document.createElement("td");
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "icon-button";
+        removeButton.textContent = "Remove";
+        removeButton.setAttribute("aria-label", "Remove " + category.id);
+        removeButton.addEventListener("click", () =>
+        {
+            categoryDraft = categoryDraft.filter((item) => item.id !== category.id);
+            renderCategoryDraft();
+        });
+        removeCell.appendChild(removeButton);
+        row.appendChild(removeCell);
+        body.appendChild(row);
+    }
+}
+
+function openCategoryDialog(type)
+{
+    editingCategoryType = type;
+    categoryDraft = categoryCollection(type).map((category) => ({
+        id: category.id,
+        min: String(category.min),
+        max: String(category.max)
+    }));
+    document.getElementById("categoryDialogTitle").textContent =
+        type === "patch" ? "Patch Categories" : "Interposer Categories";
+    document.getElementById("categoryError").textContent = "";
+    renderCategoryDraft();
+    document.getElementById("categoryDialog").showModal();
+}
+
+function saveCategoryDraft()
+{
+    const normalized = [];
+    for(const category of categoryDraft)
+    {
+        const min = category.min == null || String(category.min).trim() === ""
+            ? -255
+            : Number(category.min);
+        const max = category.max == null || String(category.max).trim() === ""
+            ? 255
+            : Number(category.max);
+        if(!Number.isFinite(min) || !Number.isFinite(max) ||
+           min < -255 || min > 255 || max < -255 || max > 255 || min >= max)
+        {
+            document.getElementById("categoryError").textContent =
+                category.id + " needs Min < Max, with both values from -255 to 255.";
+            return;
+        }
+        normalized.push({ id: category.id, min, max });
+    }
+
+    const sorted = [...normalized].sort((a, b) => a.min - b.min);
+    for(let index = 1; index < sorted.length; index++)
+    {
+        if(sorted[index].min < sorted[index - 1].max)
+        {
+            document.getElementById("categoryError").textContent =
+                sorted[index].id + " overlaps " + sorted[index - 1].id + ".";
+            return;
+        }
+    }
+
+    const selective = product.selectivePlacement;
+    const property = editingCategoryType === "patch"
+        ? "patchCategories"
+        : "interposerCategories";
+    const previousIds = new Set(selective[property].map((category) => category.id));
+    selective[property] = normalized;
+
+    const validPatchIds = new Set(selective.patchCategories.map((category) => category.id));
+    const validInterposerIds = new Set(selective.interposerCategories.map((category) => category.id));
+    selective.avoidingPriorities = selective.avoidingPriorities.filter((priority) =>
+    {
+        if(priority.patchCategory && !validPatchIds.has(priority.patchCategory))
+        {
+            priority.patchCategory = null;
+        }
+        if(priority.interposerCategory && !validInterposerIds.has(priority.interposerCategory))
+        {
+            priority.interposerCategory = null;
+        }
+        return true;
+    });
+    const seenPairs = new Set();
+    selective.avoidingPriorities = selective.avoidingPriorities.filter((priority) =>
+    {
+        const key = (priority.patchCategory || "") + "|" + (priority.interposerCategory || "");
+        if(seenPairs.has(key))
+        {
+            return false;
+        }
+        seenPairs.add(key);
+        return true;
+    });
+
+    for(const category of normalized)
+    {
+        if(!previousIds.has(category.id))
+        {
+            addPriorityForCategory(editingCategoryType, category.id);
+        }
+    }
+
+    document.getElementById("categoryDialog").close();
+    renderAvoidingPriorities();
+}
+
 function renderPanels()
 {
     nameInput.value = product.name;
     product.component = product.component || { width: 1, height: 1, length: 1 };
+    ensureSelectivePlacement();
+    document.getElementById("selectivePlacementEnabled").checked =
+        product.selectivePlacement.enabled;
+    for(let index = 0; index < 3; index++)
+    {
+        document.getElementById("bufferLocation" + (index + 1)).checked =
+            product.selectivePlacement.bufferLocations[index];
+    }
+    renderAvoidingPriorities();
     const matrixTray = product.matrixTray || {
         enabled: false,
         rows: 5,
@@ -737,6 +1073,148 @@ document.getElementById("matrixTraySerpentine").addEventListener("change", (even
     product.matrixTray.serpentine = event.target.checked;
 });
 
+document.getElementById("selectivePlacementButton").addEventListener("click", () =>
+{
+    ensureSelectivePlacement();
+    renderPanels();
+    document.getElementById("selectivePlacementDialog").showModal();
+});
+
+document.getElementById("selectivePlacementEnabled").addEventListener("change", (event) =>
+{
+    product.selectivePlacement.enabled = event.target.checked;
+});
+
+for(let index = 0; index < 3; index++)
+{
+    document.getElementById("bufferLocation" + (index + 1)).addEventListener("change", (event) =>
+    {
+        product.selectivePlacement.bufferLocations[index] = event.target.checked;
+    });
+}
+
+document.getElementById("editPatchCategories").addEventListener("click", () =>
+{
+    openCategoryDialog("patch");
+});
+
+document.getElementById("editInterposerCategories").addEventListener("click", () =>
+{
+    openCategoryDialog("interposer");
+});
+
+document.getElementById("addCategory").addEventListener("click", () =>
+{
+    categoryDraft.push({
+        id: nextCategoryId(editingCategoryType, categoryDraft),
+        min: "",
+        max: ""
+    });
+    renderCategoryDraft();
+});
+
+document.getElementById("saveCategories").addEventListener("click", saveCategoryDraft);
+document.getElementById("cancelCategories").addEventListener("click", () =>
+{
+    document.getElementById("categoryDialog").close();
+});
+
+document.getElementById("addAvoidingPriority").addEventListener("click", () =>
+{
+    if(priorityPairExists(null, null))
+    {
+        document.getElementById("avoidingPriorityError").textContent =
+            "An Uncategorized / Uncategorized row already exists.";
+        return;
+    }
+    const priorities = product.selectivePlacement.avoidingPriorities;
+    priorities.push({
+        id: nextPriorityId(priorities),
+        patchCategory: null,
+        interposerCategory: null
+    });
+    document.getElementById("avoidingPriorityError").textContent = "";
+    renderAvoidingPriorities();
+});
+
+document.querySelectorAll("[data-close-dialog]").forEach((button) =>
+{
+    button.addEventListener("click", () =>
+    {
+        document.getElementById(button.dataset.closeDialog).close();
+    });
+});
+
+function validateCategoryRanges(categories, prefix)
+{
+    if(!Array.isArray(categories))
+    {
+        return false;
+    }
+    const ids = new Set();
+    for(const category of categories)
+    {
+        if(!category || typeof category.id !== "string" ||
+           !new RegExp("^" + prefix + "\\d+$").test(category.id) ||
+           ids.has(category.id) || !Number.isFinite(category.min) ||
+           !Number.isFinite(category.max) || category.min < -255 ||
+           category.max > 255 || category.min >= category.max)
+        {
+            return false;
+        }
+        ids.add(category.id);
+    }
+    const sorted = [...categories].sort((a, b) => a.min - b.min);
+    for(let index = 1; index < sorted.length; index++)
+    {
+        if(sorted[index].min < sorted[index - 1].max)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+function validateSelectivePlacement(config)
+{
+    if(config == null)
+    {
+        return true;
+    }
+    if(typeof config !== "object" || typeof config.enabled !== "boolean" ||
+       !Array.isArray(config.bufferLocations) || config.bufferLocations.length !== 3 ||
+       !config.bufferLocations.every((enabled) => typeof enabled === "boolean") ||
+       !validateCategoryRanges(config.patchCategories, "P") ||
+       !validateCategoryRanges(config.interposerCategories, "I") ||
+       !Array.isArray(config.avoidingPriorities))
+    {
+        return false;
+    }
+
+    const patchIds = new Set(config.patchCategories.map((category) => category.id));
+    const interposerIds = new Set(config.interposerCategories.map((category) => category.id));
+    const priorityIds = new Set();
+    const pairs = new Set();
+    for(const priority of config.avoidingPriorities)
+    {
+        if(!priority || typeof priority.id !== "string" ||
+           !/^AP\d+$/.test(priority.id) || priorityIds.has(priority.id) ||
+           (priority.patchCategory != null && !patchIds.has(priority.patchCategory)) ||
+           (priority.interposerCategory != null && !interposerIds.has(priority.interposerCategory)))
+        {
+            return false;
+        }
+        const key = (priority.patchCategory || "") + "|" + (priority.interposerCategory || "");
+        if(pairs.has(key))
+        {
+            return false;
+        }
+        priorityIds.add(priority.id);
+        pairs.add(key);
+    }
+    return true;
+}
+
 function validateProduct(candidate)
 {
     if(!candidate || candidate.version !== 1)
@@ -777,6 +1255,10 @@ function validateProduct(candidate)
         {
             return "Matrix tray settings need valid dimensions, a start corner, and a serpentine setting.";
         }
+    }
+    if(!validateSelectivePlacement(candidate.selectivePlacement))
+    {
+        return "Selective placement settings contain invalid categories or avoiding priorities.";
     }
 
     const ids = new Set();

@@ -71,6 +71,43 @@
     .field { margin: 0 0 11px; }
     .field input, .field select { font-size: 13px; }
     .coordinates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    dialog {
+        width: min(760px, calc(100vw - 28px));
+        max-height: min(86vh, 760px);
+        padding: 0;
+        border: 1px solid #4d5664;
+        border-radius: 7px;
+        background: #202329;
+        color: #eef1f5;
+        box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.68); }
+    .dialog-header, .dialog-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 13px 16px;
+        border-bottom: 1px solid #383d46;
+    }
+    .dialog-header h2 { margin: 0; }
+    .dialog-body { max-height: calc(86vh - 118px); overflow: auto; padding: 16px; }
+    .dialog-footer { justify-content: flex-end; border-top: 1px solid #383d46; border-bottom: 0; }
+    .selective-options { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 16px; }
+    .selective-options .check-field { margin: 0; }
+    .selective-section { margin: 18px 0; }
+    .selective-section h3 { margin-top: 0; }
+    .selective-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .table-wrap { overflow-x: auto; }
+    .config-table { width: 100%; border-collapse: collapse; }
+    .config-table th, .config-table td { padding: 7px; border-bottom: 1px solid #383d46; text-align: left; }
+    .config-table th { color: #b7c0cc; font-size: 12px; font-weight: 600; }
+    .config-table td:first-child { white-space: nowrap; }
+    .config-table .range-input { min-width: 90px; }
+    .config-table .category-select { min-width: 150px; }
+    .config-table .icon-button { padding: 6px 9px; }
+    .dialog-note { margin: 10px 0; color: #aab2bd; font-size: 12px; line-height: 1.5; }
+    .dialog-error { min-height: 18px; margin: 9px 0 0; color: #ff9a9a; font-size: 12px; }
     #inspector p { margin: 5px 0; color: #aab2bd; font-size: 12px; line-height: 1.45; }
     #status { min-height: 22px; padding: 5px 14px; color: #aab2bd; background: #202329; border-top: 1px solid #383d46; font-size: 12px; }
     #status.error { color: #ff9a9a; }
@@ -101,6 +138,7 @@
                 <button type="button" data-tool="board">Draw / Replace Board</button>
                 <button type="button" data-tool="circuit">Draw Circuit</button>
                 <button type="button" data-tool="placement">Add Placement</button>
+                <button id="selectivePlacementButton" type="button">Selective Placement</button>
             </div>
             <div class="matrix-tray-controls">
                 <label class="check-field"><input id="matrixTrayEnabled" type="checkbox"> Matrix tray feeder</label>
@@ -145,6 +183,63 @@
             <button id="deleteButton" class="danger" type="button" hidden>Delete selected item</button>
         </aside>
     </main>
+    <dialog id="selectivePlacementDialog" aria-labelledby="selectivePlacementTitle">
+        <div class="dialog-header">
+            <h2 id="selectivePlacementTitle">Selective Placement</h2>
+            <button type="button" data-close-dialog="selectivePlacementDialog" aria-label="Close selective placement">Close</button>
+        </div>
+        <div class="dialog-body">
+            <div class="selective-options">
+                <label class="check-field"><input id="selectivePlacementEnabled" type="checkbox"> SP enabled</label>
+                <label class="check-field"><input id="bufferLocation1" type="checkbox"> Buffer Location 1</label>
+                <label class="check-field"><input id="bufferLocation2" type="checkbox"> Buffer Location 2</label>
+                <label class="check-field"><input id="bufferLocation3" type="checkbox"> Buffer Location 3</label>
+            </div>
+            <section class="selective-section">
+                <h3>Categories</h3>
+                <div class="selective-actions">
+                    <button id="editPatchCategories" type="button">Patch Categories</button>
+                    <button id="editInterposerCategories" type="button">Interposer Categories</button>
+                </div>
+            </section>
+            <section class="selective-section">
+                <h3>Avoiding Priorities</h3>
+                <div class="table-wrap">
+                    <table class="config-table">
+                        <thead><tr><th>Avoiding Priority</th><th>Patch Category</th><th>Interposer Category</th><th></th></tr></thead>
+                        <tbody id="avoidingPriorityRows"></tbody>
+                    </table>
+                </div>
+                <button id="addAvoidingPriority" type="button">Add Avoiding Priority</button>
+                <p class="dialog-note">Uncategorized is a valid choice for either side. Duplicate category pairs are not allowed.</p>
+                <p id="avoidingPriorityError" class="dialog-error" role="status" aria-live="polite"></p>
+            </section>
+        </div>
+        <div class="dialog-footer">
+            <button type="button" data-close-dialog="selectivePlacementDialog">Done</button>
+        </div>
+    </dialog>
+    <dialog id="categoryDialog" aria-labelledby="categoryDialogTitle">
+        <div class="dialog-header">
+            <h2 id="categoryDialogTitle">Categories</h2>
+            <button type="button" data-close-dialog="categoryDialog" aria-label="Close categories">Close</button>
+        </div>
+        <div class="dialog-body">
+            <div class="table-wrap">
+                <table class="config-table">
+                    <thead><tr><th>Category</th><th>Min</th><th>Max</th><th></th></tr></thead>
+                    <tbody id="categoryRows"></tbody>
+                </table>
+            </div>
+            <button id="addCategory" type="button">Add Category</button>
+            <p class="dialog-note">Values are from -255 to 255. Ranges include Min and exclude Max: [Min, Max). Empty endpoints use -255 or 255. Adjacent ranges may share a boundary.</p>
+            <p id="categoryError" class="dialog-error" role="status" aria-live="polite"></p>
+        </div>
+        <div class="dialog-footer">
+            <button id="cancelCategories" type="button">Cancel</button>
+            <button id="saveCategories" class="primary" type="button">Save Categories</button>
+        </div>
+    </dialog>
     <div id="status" role="status" aria-live="polite">Ready. Board coordinates use the bottom-left as (0, 0).</div>
     <script src="./js/productEditor.js"></script>
 </body>
