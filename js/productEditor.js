@@ -5,12 +5,14 @@ const context = canvas.getContext("2d");
 const nameInput = document.getElementById("productName");
 const hostSelect = document.getElementById("placementHost");
 const inspector = document.getElementById("inspector");
+const componentSizePanel = document.getElementById("componentSize");
 const statusBar = document.getElementById("status");
 
 let product = {
     version: 1,
     name: "Untitled Product",
     board: { width: 35, height: 18 },
+    component: { width: 1, height: 1, length: 1 },
     circuits: [],
     placements: [],
     matrixTray: {
@@ -367,6 +369,7 @@ function updateHostSelect()
 function renderPanels()
 {
     nameInput.value = product.name;
+    product.component = product.component || { width: 1, height: 1, length: 1 };
     const matrixTray = product.matrixTray || {
         enabled: false,
         rows: 5,
@@ -387,6 +390,28 @@ function renderPanels()
     renderList(document.getElementById("circuitList"), "circuit", product.circuits);
     renderList(document.getElementById("placementList"), "placement", product.placements);
     updateHostSelect();
+    componentSizePanel.replaceChildren();
+    componentSizePanel.appendChild(makeField(
+        "Width (X)",
+        product.component.width,
+        "number",
+        (value) => { product.component.width = value; }
+    ));
+    componentSizePanel.appendChild(makeField(
+        "Height (Y)",
+        product.component.height,
+        "number",
+        (value) => { product.component.height = value; }
+    ));
+    componentSizePanel.appendChild(makeField(
+        "Length (Z)",
+        product.component.length,
+        "number",
+        (value) => { product.component.length = value; }
+    ));
+    const componentHint = document.createElement("p");
+    componentHint.textContent = "Applied to every placement, in the same units as the board.";
+    componentSizePanel.appendChild(componentHint);
     inspector.replaceChildren();
 
     const item = selectedItem();
@@ -727,6 +752,15 @@ function validateProduct(candidate)
        candidate.board.width <= 0 || candidate.board.height <= 0)
     {
         return "A board with a positive width and height is required.";
+    }
+    if(candidate.component && (
+        ![candidate.component.width, candidate.component.height, candidate.component.length].every(Number.isFinite) ||
+        candidate.component.width <= 0 ||
+        candidate.component.height <= 0 ||
+        candidate.component.length <= 0
+    ))
+    {
+        return "Component width, height, and length must be positive numbers.";
     }
     if(!Array.isArray(candidate.circuits) || !Array.isArray(candidate.placements))
     {

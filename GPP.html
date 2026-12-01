@@ -53,6 +53,34 @@ button.tray-ready{
     box-shadow:0 0 0 2px #ffd45c;
 }
 
+#boardProgress{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    margin-bottom:18px;
+}
+
+#productionBoardLimit{
+    box-sizing:border-box;
+    width:126px;
+    padding:7px 9px;
+    border:1px solid #626873;
+    border-radius:4px;
+    background:rgba(255,255,255,0.04);
+    color:#f2f4f7;
+    font:300 15px Arial,sans-serif;
+}
+
+#productionBoardLimit::placeholder{
+    color:#b8bdc6;
+    opacity:1;
+}
+
+#productionBoardLimit:focus{
+    outline:2px solid #2f6fed;
+    outline-offset:1px;
+}
+
 </style>
 
 </head>
@@ -79,8 +107,6 @@ button.tray-ready{
         Board out
     </button>
 
-    <br><br>
-
     <button onclick="startMachine()">
         Start
     </button>
@@ -89,11 +115,31 @@ button.tray-ready{
         Stop
     </button>
 
+    <br><br>
+
+    <button onclick="startProduction()">
+        Start Production
+    </button>
+
     <button id="cycleTrayButton" onclick="cycleTray()" disabled>
         Cycle tray
     </button>
 
     <br><br>
+
+    <div id="boardProgress">
+        <div id="boardCount" aria-live="polite">Boards completed: 0</div>
+        <input
+            id="productionBoardLimit"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+            placeholder="Max per run"
+            aria-label="Maximum boards per production run"
+            title="Maximum boards in this production run"
+        >
+    </div>
 
     <button onclick="setTopView()">
         Top View

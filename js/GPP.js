@@ -171,8 +171,8 @@ pcbArea.position.set(
 const BOARD_ENTRY_X = -40;
 const BOARD_CENTER_X = 0;
 const BOARD_EXIT_X = 40;
-const BOARD_CONVEYOR_SPEED = 8;
-const BOARD_LIFT_SPEED = 2;
+const BOARD_CONVEYOR_SPEED = 75;
+const BOARD_LIFT_SPEED = 5;
 const BOARD_BOTTOM_LOCAL_Y = 1;
 const LIFT_PLATFORM_DOWN_Y = 0;
 const LIFT_PLATFORM_UP_Y = 1.75;
@@ -214,6 +214,15 @@ const rail2 = rail1.clone();
 rail2.position.z = 8;
 
 scene.add(rail2);
+
+let railSideOffset = 8;
+let targetRailSideOffset = 8;
+
+function adjustRailsToBoard()
+{
+    targetRailSideOffset =
+        currentProduct.board.height / 2 + rail1.geometry.parameters.depth / 2;
+}
 
 ////////////////////////////////////////////////////////
 // CONVEYOR BELTS AND LIFT
@@ -308,8 +317,9 @@ function getBeltPoint(distance)
     };
 }
 
-for(const beltZ of [-8, 8])
+for(const beltSide of [-1, 1])
 {
+    const beltZ = beltSide * railSideOffset;
     for(let i = 0; i < BELT_SEGMENT_COUNT; i++)
     {
         const tread = new THREE.Mesh(
@@ -331,7 +341,7 @@ for(const beltZ of [-8, 8])
         beltTreads.push({
             mesh: tread,
             distance,
-            z: beltZ
+            side: beltSide
         });
     }
 
@@ -384,7 +394,10 @@ for(const beltZ of [-8, 8])
         }
 
         scene.add(roller);
-        conveyorRollers.push(roller);
+        conveyorRollers.push({
+            mesh: roller,
+            side: beltSide
+        });
     }
 }
 
@@ -513,13 +526,17 @@ scene.add(gantry);
 // PART
 ////////////////////////////////////////////////////////
 
-function createPart(color = 0xffffff, parent = scene)
+function createPart(
+    color = 0xffffff,
+    parent = scene,
+    dimensions = { width: 1, height: 1, length: 1 }
+)
 {
     const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(
-            1,
-            1,
-            1
+            dimensions.width,
+            dimensions.height,
+            dimensions.length
         ),
         new THREE.MeshStandardMaterial({
             color
@@ -560,6 +577,11 @@ let currentProduct = {
     board: {
         width: 35,
         height: 18
+    },
+    component: {
+        width: 1,
+        height: 1,
+        length: 1
     },
     circuits: [],
     placements: placements.map(([x, y], index) => ({
@@ -949,6 +971,16 @@ function isValidProduct(product)
         return false;
     }
 
+    if(product.component && (
+        ![product.component.width, product.component.height, product.component.length].every(Number.isFinite) ||
+        product.component.width <= 0 ||
+        product.component.height <= 0 ||
+        product.component.length <= 0
+    ))
+    {
+        return false;
+    }
+
     if(product.matrixTray)
     {
         const tray = product.matrixTray;
@@ -1034,6 +1066,10 @@ function isValidProduct(product)
 let machineRunning = false;
 let state = "moveToPick";
 let boardAction = "outside";
+let productionRunning = false;
+let completedBoardCount = 0;
+let productionBoardLimit = null;
+let productionStartBoardCount = 0;
 
 ////////////////////////////////////////////////////////
 // CAMERA STATE
@@ -1128,12 +1164,22 @@ window.addEventListener("message", (event) =>
         return;
     }
 
-    currentProduct = product;
+    currentProduct = {
+        ...product,
+        component: product.component || { width: 1, height: 1, length: 1 }
+    };
     pcbArea.geometry.dispose();
     pcbArea.geometry = new THREE.BoxGeometry(
         product.board.width,
         1,
         product.board.height
+    );
+
+    movingPart.geometry.dispose();
+    movingPart.geometry = new THREE.BoxGeometry(
+        currentProduct.component.width,
+        currentProduct.component.height,
+        currentProduct.component.length
     );
 
     while(productCircuitsGroup.children.length > 0)
@@ -1194,14 +1240,8 @@ window.addEventListener("message", (event) =>
     );
 });
 
-window.boardIn = () =>
+function beginBoardInMovement()
 {
-    if(boardAction !== "outside" || machineRunning)
-    {
-        console.warn("Board In is only available when the board is outside.");
-        return;
-    }
-
     boardGroup.position.set(
         BOARD_ENTRY_X,
         0,
@@ -1219,6 +1259,18 @@ window.boardIn = () =>
     carried = false;
     state = "moveToPick";
     boardAction = "movingIn";
+}
+
+window.boardIn = () =>
+{
+    if(boardAction !== "outside" || machineRunning)
+    {
+        console.warn("Board In is only available when the board is outside.");
+        return;
+    }
+
+    adjustRailsToBoard();
+    boardAction = "adjustingRailsIn";
 };
 
 window.boardOut = () =>
@@ -1259,12 +1311,78 @@ window.startMachine = () =>
         return;
     }
 
+    adjustRailsToBoard();
     machineRunning = true;
     updateTrayCycleButton();
 };
 
+window.startProduction = () =>
+{
+    if(productionRunning)
+    {
+        return;
+    }
+
+    if(placements.length === 0)
+    {
+        console.warn("Add at least one placement before starting production.");
+        return;
+    }
+
+    const limitInput = document.getElementById("productionBoardLimit");
+    const limitValue = limitInput.value.trim();
+    productionBoardLimit = limitValue === "" ? null : Number(limitValue);
+    if(
+        productionBoardLimit !== null &&
+        (!Number.isInteger(productionBoardLimit) || productionBoardLimit < 1)
+    )
+    {
+        productionBoardLimit = null;
+        console.warn("Enter a positive whole number for the production board limit.");
+        limitInput.focus();
+        return;
+    }
+
+    productionStartBoardCount = completedBoardCount;
+    productionRunning = true;
+    updateProductionController();
+};
+
+let productionBoardLimitTimer = null;
+
+function applyProductionBoardLimit(input)
+{
+    const limitValue = input.value.trim();
+    const nextLimit = limitValue === "" ? null : Number(limitValue);
+    if(nextLimit !== null && (!Number.isInteger(nextLimit) || nextLimit < 1))
+    {
+        console.warn("Enter a positive whole number for the production board limit.");
+        return false;
+    }
+
+    productionBoardLimit = nextLimit;
+    updateProductionController();
+    return true;
+}
+
+const productionBoardLimitInput = document.getElementById("productionBoardLimit");
+productionBoardLimitInput.addEventListener("input", () =>
+{
+    clearTimeout(productionBoardLimitTimer);
+    productionBoardLimitTimer = setTimeout(() =>
+    {
+        applyProductionBoardLimit(productionBoardLimitInput);
+    }, 800);
+});
+productionBoardLimitInput.addEventListener("change", () =>
+{
+    clearTimeout(productionBoardLimitTimer);
+    applyProductionBoardLimit(productionBoardLimitInput);
+});
+
 window.stopMachine = () =>
 {
+    productionRunning = false;
     machineRunning = false;
     updateTrayCycleButton();
 };
@@ -1323,10 +1441,12 @@ function machineCycle()
 {
     // stop if all placements are done
     if (placementIndex >= placements.length) {
+        console.log("all placements are done");
         machineRunning = false;
         updateTrayCycleButton();
         return;
     }
+    
     const tray = matrixTraySettings();
     if(
         tray.enabled && matrixTrayPocketIndex >= matrixTrayCapacity() &&
@@ -1353,10 +1473,10 @@ function machineCycle()
     if(state === "moveToPick")
     {
         gantry.position.x +=
-            (pick.x - gantry.position.x) * 0.05;
+            (pick.x - gantry.position.x) * 0.1;
 
         gantry.position.z +=
-            (pick.z - gantry.position.z) * 0.05;
+            (pick.z - gantry.position.z) * 0.1;
 
         if(
             Math.abs(gantry.position.x - pick.x) < 0.2 &&
@@ -1399,10 +1519,10 @@ function machineCycle()
             (1 - nozzle.scale.y) * 0.1;
 
         gantry.position.x +=
-            (placeX - gantry.position.x) * 0.05;
+            (placeX - gantry.position.x) * 0.1;
 
         gantry.position.z +=
-            (placeZ - gantry.position.z) * 0.05;
+            (placeZ - gantry.position.z) * 0.1;
 
         if(
             Math.abs(gantry.position.x - placeX) < 0.2 &&
@@ -1427,12 +1547,13 @@ function machineCycle()
             const placed =
                 createPart(
                     0x00ffff,
-                    boardGroup
+                    boardGroup,
+                    currentProduct.component
                 );
 
             placed.position.set(
                 placeX,
-                2.5,
+                2 + currentProduct.component.height / 2,
                 placeZ
             );
 
@@ -1455,7 +1576,7 @@ function machineCycle()
             );
 
             movingPart =
-                createPart();
+                createPart(0xffffff, scene, currentProduct.component);
 
             carried = false;
 
@@ -1496,6 +1617,31 @@ function machineCycle()
     }
 }
 
+function updateRailAdjustment(deltaTime)
+{
+    const adjustment = 1 - Math.exp(-5 * deltaTime);
+    railSideOffset +=
+        (targetRailSideOffset - railSideOffset) * adjustment;
+
+    if(Math.abs(targetRailSideOffset - railSideOffset) < 0.001)
+    {
+        railSideOffset = targetRailSideOffset;
+    }
+
+    rail1.position.z = -railSideOffset;
+    rail2.position.z = railSideOffset;
+
+    for(const tread of beltTreads)
+    {
+        tread.mesh.position.z = tread.side * railSideOffset;
+    }
+
+    for(const roller of conveyorRollers)
+    {
+        roller.mesh.position.z = roller.side * railSideOffset;
+    }
+}
+
 function updateConveyorBelts(deltaTime, direction)
 {
     const beltDistance =
@@ -1515,7 +1661,7 @@ function updateConveyorBelts(deltaTime, direction)
         tread.mesh.position.set(
             point.x,
             point.y,
-            tread.z
+            tread.side * railSideOffset
         );
         tread.mesh.rotation.z = point.angle;
     }
@@ -1528,7 +1674,7 @@ function updateConveyorBelts(deltaTime, direction)
 
     for(const roller of conveyorRollers)
     {
-        roller.rotation.z += rollerRotation;
+        roller.mesh.rotation.z += rollerRotation;
     }
 }
 
@@ -1562,7 +1708,14 @@ function clearPlacedParts()
 
 function updateBoardTransport(deltaTime)
 {
-    if(boardAction === "movingIn")
+    if(boardAction === "adjustingRailsIn")
+    {
+        if(railSideOffset === targetRailSideOffset)
+        {
+            beginBoardInMovement();
+        }
+    }
+    else if(boardAction === "movingIn")
     {
         updateConveyorBelts(deltaTime, 1);
 
@@ -1671,12 +1824,85 @@ function updateBoardTransport(deltaTime)
         if(boardGroup.position.x >= BOARD_EXIT_X)
         {
             boardGroup.position.x = BOARD_EXIT_X;
+            if(placementIndex >= placements.length)
+            {
+                completedBoardCount++;
+                document.getElementById("boardCount").textContent =
+                    "Boards completed: " + completedBoardCount;
+                if(
+                    productionRunning &&
+                    productionBoardLimit !== null &&
+                    completedBoardCount - productionStartBoardCount >= productionBoardLimit
+                )
+                {
+                    productionRunning = false;
+                }
+            }
             clearPlacedParts();
             placementIndex = 0;
             carried = false;
             state = "moveToPick";
             boardAction = "outside";
         }
+    }
+}
+
+function updateProductionController()
+{
+    if(!productionRunning)
+    {
+        return;
+    }
+
+    const boardsCompletedThisRun =
+        completedBoardCount - productionStartBoardCount;
+    if(
+        productionBoardLimit !== null &&
+        boardsCompletedThisRun >= productionBoardLimit
+    )
+    {
+        if(boardAction === "outside")
+        {
+            productionRunning = false;
+        }
+        else if(boardAction === "ready" && !machineRunning && !carried)
+        {
+            productionRunning = false;
+            window.boardOut();
+        }
+        return;
+    }
+
+    if(boardAction === "outside")
+    {
+        window.boardIn();
+        return;
+    }
+
+    if(boardAction !== "ready")
+    {
+        return;
+    }
+
+    if(placementIndex >= placements.length)
+    {
+        window.boardOut();
+        return;
+    }
+
+    if(
+        matrixTraySettings().enabled &&
+        matrixTrayPocketIndex >= matrixTrayCapacity()
+    )
+    {
+        matrixTrayPocketIndex = 0;
+        updateMatrixTrayParts();
+    }
+
+    if(!machineRunning)
+    {
+        machineRunning = true;
+        updateTrayCycleButton();
     }
 }
 
@@ -1695,12 +1921,14 @@ function animate()
         0.05
     );
 
+    updateRailAdjustment(deltaTime);
     updateBoardTransport(deltaTime);
 
     if(machineRunning)
     {
         machineCycle();
     }
+    updateProductionController();
     updateMovingPartVisibility();
 
     if(viewMode === "top")
