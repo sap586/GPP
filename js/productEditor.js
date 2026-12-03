@@ -1376,6 +1376,20 @@ document.getElementById("uploadFile").addEventListener("change", async (event) =
     }
 });
 
+let pendingMachineProduct = null;
+
+function applyEditorProduct(data, selectiveCount)
+{
+    if(typeof window.applyProductToMachine !== "function")
+    {
+        setStatus("The machine is not ready to apply this product.", "error");
+        return false;
+    }
+    const result = window.applyProductToMachine(data, selectiveCount);
+    setStatus(result.message, result.success ? "success" : "error");
+    return result.success;
+}
+
 document.getElementById("applyButton").addEventListener("click", () =>
 {
     const data = getValidatedProduct();
@@ -1388,8 +1402,52 @@ document.getElementById("applyButton").addEventListener("click", () =>
         setStatus("The machine is not ready to apply this product.", "error");
         return;
     }
-    const result = window.applyProductToMachine(data);
-    setStatus(result.message, result.success ? "success" : "error");
+    if(data.selectivePlacement && data.selectivePlacement.enabled)
+    {
+        pendingMachineProduct = data;
+        document.getElementById("selectiveProductionCountInput").value = "";
+        document.getElementById("selectiveProductionCountError").textContent = "";
+        document.getElementById("selectiveProductionCountDialog").showModal();
+        document.getElementById("selectiveProductionCountInput").focus();
+        return;
+    }
+    applyEditorProduct(data);
+});
+
+const selectiveCountDialog = document.getElementById("selectiveProductionCountDialog");
+const selectiveCountInput = document.getElementById("selectiveProductionCountInput");
+selectiveCountDialog.addEventListener("cancel", () =>
+{
+    pendingMachineProduct = null;
+});
+
+document.getElementById("cancelSelectiveProductionCount").addEventListener("click", () =>
+{
+    pendingMachineProduct = null;
+    selectiveCountDialog.close();
+});
+
+document.getElementById("confirmSelectiveProductionCount").addEventListener("click", () =>
+{
+    const count = selectiveCountInput.valueAsNumber;
+    if(!Number.isSafeInteger(count) || count < 1)
+    {
+        document.getElementById("selectiveProductionCountError").textContent =
+            "Enter a positive whole number of placements.";
+        selectiveCountInput.focus();
+        return;
+    }
+    if(!pendingMachineProduct)
+    {
+        selectiveCountDialog.close();
+        setStatus("No product is waiting to be applied.", "error");
+        return;
+    }
+
+    const data = pendingMachineProduct;
+    pendingMachineProduct = null;
+    selectiveCountDialog.close();
+    applyEditorProduct(data, count);
 });
 
 window.openProductEditor = (initialProduct) =>

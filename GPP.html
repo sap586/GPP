@@ -81,6 +81,76 @@ button.tray-ready{
     outline-offset:1px;
 }
 
+#selectiveProductionReport{
+    width:min(620px, calc(100vw - 32px));
+    max-height:80vh;
+    padding:0;
+    border:1px solid #4d5664;
+    border-radius:7px;
+    background:#202329;
+    color:#eef1f5;
+    color-scheme:dark;
+    font-family:Arial,sans-serif;
+}
+
+#selectiveProductionReport::backdrop{
+    background:rgba(0,0,0,.68);
+}
+
+#selectiveProductionReport .report-header,
+#selectiveProductionReport .report-footer{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:13px 16px;
+}
+
+#selectiveProductionReport .report-header{
+    border-bottom:1px solid #383d46;
+}
+
+#selectiveProductionReport .report-header h2{
+    margin:0;
+    font-size:16px;
+}
+
+#selectiveProductionReport .report-body{
+    max-height:calc(80vh - 110px);
+    overflow:auto;
+    padding:12px 16px;
+}
+
+#selectiveProductionReport table{
+    width:100%;
+    border-collapse:collapse;
+}
+
+#selectiveProductionReport th,
+#selectiveProductionReport td{
+    padding:8px;
+    border-bottom:1px solid #383d46;
+    text-align:left;
+}
+
+#selectiveProductionReport th{
+    color:#b7c0cc;
+    font-size:12px;
+}
+
+#selectiveProductionReport tr.avoiding-priority-row{
+    font-weight:600;
+}
+
+#selectiveProductionReport tr.avoiding-priority-row th,
+#selectiveProductionReport tr.avoiding-priority-row td{
+    color:inherit;
+}
+
+#selectiveProductionReport .report-footer{
+    justify-content:flex-end;
+    border-top:1px solid #383d46;
+}
+
 #productEditorDialog{
     width:min(1280px, calc(100vw - 32px));
     height:min(900px, calc(100vh - 32px));
@@ -574,7 +644,41 @@ button.tray-ready{
             <button id="saveCategories" class="primary" type="button">Save Categories</button>
         </div>
     </dialog>
+    <dialog id="selectiveProductionCountDialog" aria-labelledby="selectiveProductionCountTitle">
+        <div class="dialog-header">
+            <h2 id="selectiveProductionCountTitle">Selective Production Quantity</h2>
+        </div>
+        <div class="dialog-body">
+            <div class="field">
+                <label for="selectiveProductionCountInput">How many placements should this production run complete?</label>
+                <input id="selectiveProductionCountInput" type="number" min="1" step="1" placeholder="Enter count">
+            </div>
+            <p id="selectiveProductionCountError" class="dialog-error" role="status" aria-live="polite"></p>
+        </div>
+        <div class="dialog-footer">
+            <button id="cancelSelectiveProductionCount" type="button">Cancel</button>
+            <button id="confirmSelectiveProductionCount" class="primary" type="button">Apply to machine</button>
+        </div>
+    </dialog>
     <div id="status" role="status" aria-live="polite">Ready. Board coordinates use the bottom-left as (0, 0).</div>
+</dialog>
+
+<dialog id="selectiveProductionReport" aria-labelledby="selectiveProductionReportTitle">
+    <div class="report-header">
+        <h2 id="selectiveProductionReportTitle">Selective Placement Production Report</h2>
+    </div>
+    <div class="report-body">
+        <p id="selectiveProductionReportSummary">All placements are complete.</p>
+        <table>
+            <thead>
+                <tr><th>Placement</th><th>Patch</th><th>Interposer</th><th>Avoiding Priority</th></tr>
+            </thead>
+            <tbody id="selectiveProductionReportRows"></tbody>
+        </table>
+    </div>
+    <div class="report-footer">
+        <button id="closeSelectiveProductionReport" type="button">Close</button>
+    </div>
 </dialog>
 
 <script src="./js/productEditor.js"></script>
