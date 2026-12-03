@@ -555,13 +555,7 @@ let movingPart = createPart();
 ////////////////////////////////////////////////////////
 
 let placements = [
-    [-10,-3],
-    [-8,-3],
-    [-3,-3],
-    [0,0],
-    [3,0],
-    [8,0],
-    [10,0]
+    [0,0]
 ];
 
 let placementIndex = 0;
@@ -570,7 +564,6 @@ let matrixTrayPocketIndex = 0;
 
 const placedParts = [];
 
-let productEditorWindow = null;
 let currentProduct = {
     version: 1,
     name: "Untitled Product",
@@ -1098,70 +1091,25 @@ const productionAngleStep = Math.PI / 4;
 
 window.loadProduct = () =>
 {
-    productEditorWindow = window.open(
-        new URL("./product-editor.html", window.location.href).href,
-        "gppProductEditor",
-        "width=1280,height=900,resizable=yes,scrollbars=yes"
-    );
-
-    if(!productEditorWindow)
-    {
-        window.alert("The product editor popup was blocked. Allow popups for this site and try again.");
-    }
+    window.openProductEditor(currentProduct);
 };
 
-window.addEventListener("message", (event) =>
+window.applyProductToMachine = (product) =>
 {
-    if(
-        event.origin !== window.location.origin ||
-        event.source !== productEditorWindow
-    )
-    {
-        return;
-    }
-
-    if(event.data && event.data.type === "gpp-product-editor-ready")
-    {
-        productEditorWindow.postMessage(
-            {
-                type: "gpp-product-editor-data",
-                product: currentProduct
-            },
-            window.location.origin
-        );
-        return;
-    }
-
-    if(!event.data || event.data.type !== "gpp-product-editor-save")
-    {
-        return;
-    }
-
     if(boardAction !== "outside" || machineRunning || carried)
     {
-        productEditorWindow.postMessage(
-            {
-                type: "gpp-product-editor-result",
-                success: false,
-                message: "Move the board out and stop the machine before applying a product."
-            },
-            window.location.origin
-        );
-        return;
+        return {
+            success: false,
+            message: "Move the board out and stop the machine before applying a product."
+        };
     }
 
-    const product = event.data.product;
     if(!isValidProduct(product))
     {
-        productEditorWindow.postMessage(
-            {
-                type: "gpp-product-editor-result",
-                success: false,
-                message: "The product data is incomplete or invalid."
-            },
-            window.location.origin
-        );
-        return;
+        return {
+            success: false,
+            message: "The product data is incomplete or invalid."
+        };
     }
 
     currentProduct = {
@@ -1230,15 +1178,11 @@ window.addEventListener("message", (event) =>
     clearPlacedParts();
     state = "moveToPick";
 
-    productEditorWindow.postMessage(
-        {
-            type: "gpp-product-editor-result",
-            success: true,
-            message: "Product applied to the machine."
-        },
-        window.location.origin
-    );
-});
+    return {
+        success: true,
+        message: "Product applied to the machine."
+    };
+};
 
 function beginBoardInMovement()
 {

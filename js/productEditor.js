@@ -1383,47 +1383,39 @@ document.getElementById("applyButton").addEventListener("click", () =>
     {
         return;
     }
-    if(!window.opener || window.opener.closed)
+    if(typeof window.applyProductToMachine !== "function")
     {
-        setStatus("No machine window is connected. Download the product JSON instead.", "error");
+        setStatus("The machine is not ready to apply this product.", "error");
         return;
     }
-    window.opener.postMessage(
-        { type: "gpp-product-editor-save", product: data },
-        window.location.origin
-    );
-    setStatus("Sending product to the machine…");
+    const result = window.applyProductToMachine(data);
+    setStatus(result.message, result.success ? "success" : "error");
 });
 
-window.addEventListener("message", (event) =>
+window.openProductEditor = (initialProduct) =>
 {
-    if(event.origin !== window.location.origin || event.source !== window.opener)
+    const error = validateProduct(initialProduct);
+    if(error)
     {
+        setStatus("Could not load current product: " + error, "error");
         return;
     }
-    if(event.data && event.data.type === "gpp-product-editor-data")
-    {
-        const error = validateProduct(event.data.product);
-        if(error)
-        {
-            setStatus("Could not load current product: " + error, "error");
-            return;
-        }
-        product = JSON.parse(JSON.stringify(event.data.product));
-        selected = { type: "board", id: "board" };
-        renderPanels();
-        setStatus("Current machine product loaded.", "success");
-    }
-    else if(event.data && event.data.type === "gpp-product-editor-result")
-    {
-        setStatus(
-            event.data.message || (event.data.success ? "Product applied." : "Product could not be applied."),
-            event.data.success ? "success" : "error"
-        );
-    }
-});
 
-document.getElementById("closeButton").addEventListener("click", () => window.close());
+    product = JSON.parse(JSON.stringify(initialProduct));
+    selected = { type: "board", id: "board" };
+    renderPanels();
+    setStatus("Current machine product loaded.", "success");
+    const editorDialog = document.getElementById("productEditorDialog");
+    if(!editorDialog.open)
+    {
+        editorDialog.showModal();
+    }
+};
+
+document.getElementById("closeButton").addEventListener("click", () =>
+{
+    document.getElementById("productEditorDialog").close();
+});
 
 document.addEventListener("keydown", (event) =>
 {
@@ -1438,10 +1430,3 @@ document.addEventListener("keydown", (event) =>
 
 new ResizeObserver(draw).observe(canvas);
 renderPanels();
-if(window.opener && !window.opener.closed)
-{
-    window.opener.postMessage(
-        { type: "gpp-product-editor-ready" },
-        window.location.origin
-    );
-}

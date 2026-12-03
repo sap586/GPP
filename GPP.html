@@ -81,6 +81,303 @@ button.tray-ready{
     outline-offset:1px;
 }
 
+#productEditorDialog{
+    width:min(1280px, calc(100vw - 32px));
+    height:min(900px, calc(100vh - 32px));
+    max-width:none;
+    max-height:none;
+    padding:0;
+    border:1px solid #4d5664;
+    border-radius:7px;
+    background:#17191d;
+    color:#eef1f5;
+    color-scheme:dark;
+    font-family:Arial,sans-serif;
+    box-shadow:0 18px 60px rgba(0,0,0,.55);
+}
+
+#productEditorDialog[open]{
+    display:flex;
+    flex-direction:column;
+}
+
+#productEditorDialog *{
+    box-sizing:border-box;
+}
+
+#productEditorDialog button,
+#productEditorDialog input,
+#productEditorDialog select{
+    font:inherit;
+}
+
+#productEditorDialog button,
+#productEditorDialog .file-button{
+    border:1px solid #4d5664;
+    border-radius:5px;
+    padding:8px 11px;
+    color:#eef1f5;
+    background:#303641;
+    cursor:pointer;
+}
+
+#productEditorDialog button:hover,
+#productEditorDialog .file-button:hover{
+    background:#3c4654;
+}
+
+#productEditorDialog button.active{
+    background:#2463bd;
+    border-color:#4a91f4;
+}
+
+#productEditorDialog button.primary{
+    background:#176f55;
+    border-color:#2eae83;
+}
+
+#productEditorDialog button.danger{
+    background:#733a3a;
+}
+
+#productEditorDialog input,
+#productEditorDialog select{
+    min-width:0;
+    width:100%;
+    border:1px solid #454d58;
+    border-radius:4px;
+    padding:7px;
+    background:#202329;
+    color:#eef1f5;
+}
+
+#productEditorDialog .topbar{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    padding:10px 14px;
+    border-bottom:1px solid #383d46;
+    background:#202329;
+}
+
+#productEditorDialog .topbar h1{
+    margin:0 8px 0 0;
+    font-size:17px;
+    white-space:nowrap;
+}
+
+#productEditorDialog .product-name{width:200px;}
+#productEditorDialog .spacer{flex:1;}
+#productEditorDialog .file-button input{display:none;}
+
+#productEditorDialog main{
+    flex:1;
+    min-height:0;
+    display:grid;
+    grid-template-columns:190px minmax(300px, 1fr) 245px;
+}
+
+#productEditorDialog aside{
+    padding:14px;
+    overflow:auto;
+    background:#202329;
+}
+
+#productEditorDialog aside.left{border-right:1px solid #383d46;}
+#productEditorDialog aside.right{border-left:1px solid #383d46;}
+
+#productEditorDialog h2{
+    margin:0 0 12px;
+    font-size:14px;
+}
+
+#productEditorDialog h3{
+    margin:19px 0 8px;
+    color:#b7c0cc;
+    font-size:12px;
+    text-transform:uppercase;
+    letter-spacing:.06em;
+}
+
+#productEditorDialog .tool-list{display:grid;gap:7px;}
+#productEditorDialog .tool-list button{text-align:left;}
+#productEditorDialog .matrix-tray-controls{margin-top:12px;}
+
+#productEditorDialog .check-field{
+    display:flex;
+    align-items:center;
+    gap:7px;
+    margin-bottom:9px;
+    color:#b7c0cc;
+    font-size:12px;
+}
+
+#productEditorDialog .check-field input{
+    width:auto;
+    margin:0;
+    accent-color:#3a9d77;
+}
+
+#productEditorDialog .host-picker{margin-top:16px;}
+
+#productEditorDialog .host-picker label,
+#productEditorDialog .field label{
+    display:block;
+    margin-bottom:5px;
+    color:#b7c0cc;
+    font-size:12px;
+}
+
+#productEditorDialog .hint{
+    margin:14px 0 0;
+    color:#aab2bd;
+    font-size:12px;
+    line-height:1.5;
+}
+
+#productEditorDialog .canvas-wrap{
+    position:relative;
+    min-width:0;
+    min-height:0;
+}
+
+#productEditorDialog canvas{
+    display:block;
+    width:100%;
+    height:100%;
+    touch-action:none;
+    cursor:crosshair;
+}
+
+#productEditorDialog .object-list{display:grid;gap:5px;}
+
+#productEditorDialog .object-list button{
+    padding:7px;
+    text-align:left;
+    font-size:12px;
+    overflow-wrap:anywhere;
+}
+
+#productEditorDialog .object-list button.selected{
+    border-color:#68a5ff;
+    background:#263d5c;
+}
+
+#productEditorDialog .field{margin:0 0 11px;}
+
+#productEditorDialog .field input,
+#productEditorDialog .field select{font-size:13px;}
+
+#productEditorDialog .coordinates{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+}
+
+#productEditorDialog dialog{
+    width:min(760px, calc(100vw - 28px));
+    max-height:min(86vh, 760px);
+    padding:0;
+    border:1px solid #4d5664;
+    border-radius:7px;
+    background:#202329;
+    color:#eef1f5;
+    box-shadow:0 18px 60px rgba(0,0,0,.55);
+}
+
+#productEditorDialog dialog::backdrop{background:rgba(0,0,0,.68);}
+
+#productEditorDialog .dialog-header,
+#productEditorDialog .dialog-footer{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:13px 16px;
+    border-bottom:1px solid #383d46;
+}
+
+#productEditorDialog .dialog-header h2{margin:0;}
+
+#productEditorDialog .dialog-body{
+    max-height:calc(86vh - 118px);
+    overflow:auto;
+    padding:16px;
+}
+
+#productEditorDialog .dialog-footer{
+    justify-content:flex-end;
+    border-top:1px solid #383d46;
+    border-bottom:0;
+}
+
+#productEditorDialog .selective-options{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px 18px;
+    margin-bottom:16px;
+}
+
+#productEditorDialog .selective-options .check-field{margin:0;}
+#productEditorDialog .selective-section{margin:18px 0;}
+#productEditorDialog .selective-section h3{margin-top:0;}
+
+#productEditorDialog .selective-actions{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+}
+
+#productEditorDialog .table-wrap{overflow-x:auto;}
+#productEditorDialog .config-table{width:100%;border-collapse:collapse;}
+
+#productEditorDialog .config-table th,
+#productEditorDialog .config-table td{
+    padding:7px;
+    border-bottom:1px solid #383d46;
+    text-align:left;
+}
+
+#productEditorDialog .config-table th{
+    color:#b7c0cc;
+    font-size:12px;
+    font-weight:600;
+}
+
+#productEditorDialog .config-table td:first-child{white-space:nowrap;}
+#productEditorDialog .config-table .range-input{min-width:90px;}
+#productEditorDialog .config-table .category-select{min-width:150px;}
+#productEditorDialog .config-table .icon-button{padding:6px 9px;}
+
+#productEditorDialog .dialog-note,
+#productEditorDialog .dialog-error{
+    margin:10px 0;
+    font-size:12px;
+    line-height:1.5;
+}
+
+#productEditorDialog .dialog-note{color:#aab2bd;}
+#productEditorDialog .dialog-error{min-height:18px;color:#ff9a9a;}
+#productEditorDialog #inspector p{margin:5px 0;color:#aab2bd;font-size:12px;line-height:1.45;}
+
+#productEditorDialog #status{
+    min-height:22px;
+    padding:5px 14px;
+    color:#aab2bd;
+    background:#202329;
+    border-top:1px solid #383d46;
+    font-size:12px;
+}
+
+#productEditorDialog #status.error{color:#ff9a9a;}
+#productEditorDialog #status.success{color:#81ddb9;}
+
+@media (max-width:900px){
+    #productEditorDialog main{grid-template-columns:155px minmax(260px,1fr) 205px;}
+    #productEditorDialog aside{padding:10px;}
+    #productEditorDialog .product-name{width:150px;}
+}
+
 </style>
 
 </head>
@@ -156,6 +453,131 @@ button.tray-ready{
 
 </div>
 
+<dialog id="productEditorDialog" aria-labelledby="productEditorTitle">
+    <header class="topbar">
+        <h1 id="productEditorTitle">Product editor</h1>
+        <input id="productName" class="product-name" aria-label="Product name" value="Untitled Product">
+        <label class="file-button">Upload JSON<input id="uploadFile" type="file" accept=".json,application/json"></label>
+        <button id="downloadButton" type="button">Download JSON</button>
+        <button id="compileButton" type="button">Compile / Validate</button>
+        <span class="spacer"></span>
+        <button id="applyButton" class="primary" type="button">Apply to machine</button>
+        <button id="closeButton" type="button">Close</button>
+    </header>
+    <main>
+        <aside class="left">
+            <h2>Design tools</h2>
+            <div class="tool-list">
+                <button type="button" data-tool="select" class="active">Select / Move</button>
+                <button type="button" data-tool="board">Draw / Replace Board</button>
+                <button type="button" data-tool="circuit">Draw Circuit</button>
+                <button type="button" data-tool="placement">Add Placement</button>
+                <button id="selectivePlacementButton" type="button">Selective Placement</button>
+            </div>
+            <div class="matrix-tray-controls">
+                <label class="check-field"><input id="matrixTrayEnabled" type="checkbox"> Matrix tray feeder</label>
+                <div id="matrixTrayOptions" class="matrix-tray-options" hidden>
+                    <div class="coordinates">
+                        <div class="field"><label for="matrixTrayRows">Rows</label><input id="matrixTrayRows" type="number" min="1" max="50" step="1" value="5"></div>
+                        <div class="field"><label for="matrixTrayColumns">Columns</label><input id="matrixTrayColumns" type="number" min="1" max="50" step="1" value="5"></div>
+                    </div>
+                    <div class="field">
+                        <label for="matrixTrayCorner">Start picking from</label>
+                        <select id="matrixTrayCorner">
+                            <option value="top-left">Top-left</option>
+                            <option value="top-right">Top-right</option>
+                            <option value="bottom-left">Bottom-left</option>
+                            <option value="bottom-right">Bottom-right</option>
+                        </select>
+                    </div>
+                    <label class="check-field"><input id="matrixTraySerpentine" type="checkbox" checked> Serpentine pick</label>
+                </div>
+            </div>
+            <div class="host-picker">
+                <label for="placementHost">Place on</label>
+                <select id="placementHost"></select>
+            </div>
+            <p class="hint">Drag to draw the board or a circuit. Click the board to add a placement. In Select mode, drag circuits and placements to move them; select an item to edit its exact dimensions and coordinates.</p>
+        </aside>
+        <section class="canvas-wrap" aria-label="Board design canvas">
+            <canvas id="designCanvas" aria-label="Product board design"></canvas>
+        </section>
+        <aside class="right">
+            <h2>Product contents</h2>
+            <h3>Board</h3>
+            <div id="boardList" class="object-list"></div>
+            <h3>Circuits</h3>
+            <div id="circuitList" class="object-list"></div>
+            <h3>Placements</h3>
+            <div id="placementList" class="object-list"></div>
+            <h3>Component size</h3>
+            <div id="componentSize"></div>
+            <h3>Properties</h3>
+            <div id="inspector"></div>
+            <button id="deleteButton" class="danger" type="button" hidden>Delete selected item</button>
+        </aside>
+    </main>
+    <dialog id="selectivePlacementDialog" aria-labelledby="selectivePlacementTitle">
+        <div class="dialog-header">
+            <h2 id="selectivePlacementTitle">Selective Placement</h2>
+            <button type="button" data-close-dialog="selectivePlacementDialog" aria-label="Close selective placement">Close</button>
+        </div>
+        <div class="dialog-body">
+            <div class="selective-options">
+                <label class="check-field"><input id="selectivePlacementEnabled" type="checkbox"> SP enabled</label>
+                <label class="check-field"><input id="bufferLocation1" type="checkbox"> Buffer Location 1</label>
+                <label class="check-field"><input id="bufferLocation2" type="checkbox"> Buffer Location 2</label>
+                <label class="check-field"><input id="bufferLocation3" type="checkbox"> Buffer Location 3</label>
+            </div>
+            <section class="selective-section">
+                <h3>Categories</h3>
+                <div class="selective-actions">
+                    <button id="editPatchCategories" type="button">Patch Categories</button>
+                    <button id="editInterposerCategories" type="button">Interposer Categories</button>
+                </div>
+            </section>
+            <section class="selective-section">
+                <h3>Avoiding Priorities</h3>
+                <div class="table-wrap">
+                    <table class="config-table">
+                        <thead><tr><th>Avoiding Priority</th><th>Patch Category</th><th>Interposer Category</th><th></th></tr></thead>
+                        <tbody id="avoidingPriorityRows"></tbody>
+                    </table>
+                </div>
+                <button id="addAvoidingPriority" type="button">Add Avoiding Priority</button>
+                <p class="dialog-note">Uncategorized is a valid choice for either side. Duplicate category pairs are not allowed.</p>
+                <p id="avoidingPriorityError" class="dialog-error" role="status" aria-live="polite"></p>
+            </section>
+        </div>
+        <div class="dialog-footer">
+            <button type="button" data-close-dialog="selectivePlacementDialog">Done</button>
+        </div>
+    </dialog>
+    <dialog id="categoryDialog" aria-labelledby="categoryDialogTitle">
+        <div class="dialog-header">
+            <h2 id="categoryDialogTitle">Categories</h2>
+            <button type="button" data-close-dialog="categoryDialog" aria-label="Close categories">Close</button>
+        </div>
+        <div class="dialog-body">
+            <div class="table-wrap">
+                <table class="config-table">
+                    <thead><tr><th>Category</th><th>Min</th><th>Max</th><th></th></tr></thead>
+                    <tbody id="categoryRows"></tbody>
+                </table>
+            </div>
+            <button id="addCategory" type="button">Add Category</button>
+            <p class="dialog-note">Values are from -255 to 255. Ranges include Min and exclude Max: [Min, Max). Empty endpoints use -255 or 255. Adjacent ranges may share a boundary.</p>
+            <p id="categoryError" class="dialog-error" role="status" aria-live="polite"></p>
+        </div>
+        <div class="dialog-footer">
+            <button id="cancelCategories" type="button">Cancel</button>
+            <button id="saveCategories" class="primary" type="button">Save Categories</button>
+        </div>
+    </dialog>
+    <div id="status" role="status" aria-live="polite">Ready. Board coordinates use the bottom-left as (0, 0).</div>
+</dialog>
+
+<script src="./js/productEditor.js"></script>
 <script type="module" src="./js/GPP.js"></script>
 
 </body>
