@@ -598,9 +598,8 @@ const productCircuitsGroup = new THREE.Group();
 boardGroup.add(productCircuitsGroup);
 const matrixTrayGroup = new THREE.Group();
 scene.add(matrixTrayGroup);
-let matrixTrayPartMesh = null;
-let matrixTrayPocketPositions = [];
 let matrixTrayPosition = { x: 0, z: -20 };
+let trayDisplays = [];
 let trayDrag = null;
 let trayPointerDown = false;
 const trayRaycaster = new THREE.Raycaster();
@@ -638,9 +637,15 @@ function matrixTrayCapacity()
     return tray.rows * tray.columns;
 }
 
-function matrixTrayLayout(tray)
+function matrixTrayLayout(tray, trayCount = 1)
 {
-    const pitch = Math.min(1.3, 38 / tray.columns, 8 / tray.rows);
+    const gap = 0.75;
+    const availableWidth = FEEDER_WIDTH - 0.6 - gap * (trayCount - 1);
+    const pitch = Math.min(
+        1.3,
+        availableWidth / (tray.columns * trayCount),
+        8 / tray.rows
+    );
     const width = pitch * tray.columns;
     const depth = pitch * tray.rows;
     return {
@@ -652,9 +657,8 @@ function matrixTrayLayout(tray)
     };
 }
 
-function matrixTrayPocketPosition(index, tray)
+function matrixTrayPocketPosition(index, tray, layout = matrixTrayLayout(tray))
 {
-    const layout = matrixTrayLayout(tray);
     const rowStep = Math.floor(index / tray.columns);
     let columnStep = index % tray.columns;
     const startsRight = tray.startCorner.endsWith("right");
@@ -703,8 +707,8 @@ function worldMatrixTrayPocketPosition(index, tray)
 {
     const pocket = matrixTrayPocketPosition(index, tray);
     return {
-        x: matrixTrayPosition.x + pocket.x,
-        z: matrixTrayPosition.z + pocket.z
+        x: matrixTrayGroup.position.x + pocket.x,
+        z: matrixTrayGroup.position.z + pocket.z
     };
 }
 
@@ -732,7 +736,11 @@ function setTrayPointerRay(event)
 
 function pointerHitsMatrixTray(event)
 {
-    if(!matrixTraySettings().enabled || matrixTrayGroup.children.length === 0)
+    if(
+        !matrixTraySettings().enabled ||
+        currentProduct.selectivePlacement?.enabled ||
+        matrixTrayGroup.children.length === 0
+    )
     {
         return false;
     }
@@ -813,7 +821,7 @@ renderer.domElement.addEventListener("pointercancel", finishTrayDrag);
 
 function updateMatrixTrayParts()
 {
-    if(!matrixTrayPartMesh)
+    if(trayDisplays.length === 0)
     {
         return;
     }
@@ -821,19 +829,24 @@ function updateMatrixTrayParts()
     const scale = new THREE.Vector3();
     const quaternion = new THREE.Quaternion();
     const position = new THREE.Vector3();
-    for(let index = 0; index < matrixTrayPocketPositions.length; index++)
+    for(const display of trayDisplays)
     {
-        const pocket = matrixTrayPocketPositions[index];
-        position.set(pocket.x, 1.48, pocket.z);
-        scale.set(pocket.width, 0.45, pocket.depth);
-        if(index < matrixTrayPocketIndex)
+        const partMesh = display.partMesh;
+        const items = display.getItems();
+        for(let index = 0; index < display.pockets.length; index++)
         {
-            scale.set(0, 0, 0);
+            const pocket = display.pockets[index];
+            position.set(pocket.x, 1.48, pocket.z);
+            scale.set(pocket.width, 0.45, pocket.depth);
+            if(!items[index])
+            {
+                scale.set(0, 0, 0);
+            }
+            matrix.compose(position, quaternion, scale);
+            partMesh.setMatrixAt(index, matrix);
         }
-        matrix.compose(position, quaternion, scale);
-        matrixTrayPartMesh.setMatrixAt(index, matrix);
+        partMesh.instanceMatrix.needsUpdate = true;
     }
-    matrixTrayPartMesh.instanceMatrix.needsUpdate = true;
 }
 
 function renderMatrixTray()
@@ -852,86 +865,133 @@ function renderMatrixTray()
             child.material.dispose();
         }
     }
-    matrixTrayPartMesh = null;
-    matrixTrayPocketPositions = [];
+    trayDisplays = [];
     const tray = matrixTraySettings();
-    if(!tray.enabled)
+    const selective = Boolean(currentProduct.selectivePlacement?.enabled);
+    if(!tray.enabled && !selective)
     {
         renderer.domElement.style.cursor = "default";
         updateTrayCycleButton();
         return;
     }
 
-    const layout = matrixTrayLayout(tray);
-    const base = new THREE.Mesh(
-        new THREE.BoxGeometry(
-            layout.width + 0.2,
-            0.18,
-            layout.depth + 0.2
-        ),
-        new THREE.MeshStandardMaterial({ color: 0x303840, metalness: 0.25, roughness: 0.65 })
-    );
-    base.position.set(0, 1.12, 0);
-    matrixTrayGroup.add(base);
-
-    const gridPoints = [];
-    for(let column = 0; column <= tray.columns; column++)
+    const selectedBuffers = selective
+        ? (currentProduct.selectivePlacement.bufferLocations || [])
+            .map((enabled, index) => enabled ? index : -1)
+            .filter((index) => index >= 0)
+        : [];
+    const trayCount = selective ? 1 + selectedBuffers.length : 1;
+    const layout = matrixTrayLayout(tray, trayCount);
+    const gap = 0.75;
+    const totalWidth = trayCount * layout.width + (trayCount - 1) * gap;
+    const anchorX = selective
+        ? FEEDER_WIDTH / 2 - totalWidth / 2 - 0.3
+        : matrixTrayPosition.x;
+    const anchorZ = selective ? -20 : matrixTrayPosition.z;
+    const addTrayDisplay = (label, offsetX, getItems) =>
     {
-        const x = layout.left + column * layout.pitch;
-        gridPoints.push(
-            x, 1.22, layout.top - layout.depth,
-            x, 1.22, layout.top
+        const base = new THREE.Mesh(
+            new THREE.BoxGeometry(layout.width + 0.2, 0.18, layout.depth + 0.2),
+            new THREE.MeshStandardMaterial({
+                color: selective && label !== "feeder" ? 0x252a30 : 0x303840,
+                metalness: 0.25,
+                roughness: 0.65
+            })
+        );
+        base.position.set(offsetX, 1.12, 0);
+        matrixTrayGroup.add(base);
+
+        const gridPoints = [];
+        for(let column = 0; column <= tray.columns; column++)
+        {
+            const x = offsetX + layout.left + column * layout.pitch;
+            gridPoints.push(x, 1.22, layout.top - layout.depth, x, 1.22, layout.top);
+        }
+        for(let row = 0; row <= tray.rows; row++)
+        {
+            const z = layout.top - row * layout.pitch;
+            gridPoints.push(
+                offsetX + layout.left, 1.22, z,
+                offsetX + layout.left + layout.width, 1.22, z
+            );
+        }
+        const gridGeometry = new THREE.BufferGeometry();
+        gridGeometry.setAttribute("position", new THREE.Float32BufferAttribute(gridPoints, 3));
+        matrixTrayGroup.add(new THREE.LineSegments(
+            gridGeometry,
+            new THREE.LineBasicMaterial({ color: 0xaeb8c2 })
+        ));
+
+        const capacity = tray.rows * tray.columns;
+        const pockets = [];
+        for(let index = 0; index < capacity; index++)
+        {
+            const pocket = matrixTrayPocketPosition(index, tray, layout);
+            pockets.push({
+                ...pocket,
+                x: pocket.x + offsetX,
+                width: layout.pitch * 0.86,
+                depth: layout.pitch * 0.86
+            });
+        }
+        const partMesh = new THREE.InstancedMesh(
+            new THREE.BoxGeometry(1, 1, 1),
+            new THREE.MeshStandardMaterial({
+                color: selective && label !== "feeder" ? 0x75b8ff : 0xffc247,
+                metalness: 0.15,
+                roughness: 0.45
+            }),
+            capacity
+        );
+        partMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        matrixTrayGroup.add(partMesh);
+        trayDisplays.push({ label, pockets, partMesh, getItems });
+    };
+
+    const feederTrayOffset = totalWidth / 2 - layout.width / 2;
+    addTrayDisplay(
+        "feeder",
+        feederTrayOffset,
+        () => selective
+            ? selectiveProductionRun?.feederTray || []
+            : Array.from({ length: tray.rows * tray.columns }, (_, index) =>
+                index < matrixTrayPocketIndex ? null : true)
+    );
+    selectedBuffers.forEach((bufferIndex, index) =>
+    {
+        addTrayDisplay(
+            "buffer-" + (bufferIndex + 1),
+            feederTrayOffset - (index + 1) * (layout.width + gap),
+            () => selectiveProductionRun?.buffers[bufferIndex] || []
+        );
+    });
+
+    if(!selective)
+    {
+        matrixTrayPosition = boundedMatrixTrayPosition(
+            matrixTrayPosition.x,
+            matrixTrayPosition.z,
+            tray
         );
     }
-    for(let row = 0; row <= tray.rows; row++)
-    {
-        const z = layout.top - row * layout.pitch;
-        gridPoints.push(
-            layout.left, 1.22, z,
-            layout.left + layout.width, 1.22, z
-        );
-    }
-    const gridGeometry = new THREE.BufferGeometry();
-    gridGeometry.setAttribute("position", new THREE.Float32BufferAttribute(gridPoints, 3));
-    matrixTrayGroup.add(new THREE.LineSegments(
-        gridGeometry,
-        new THREE.LineBasicMaterial({ color: 0xaeb8c2 })
-    ));
-
-    const capacity = tray.rows * tray.columns;
-    const partWidth = layout.pitch * 0.86;
-    const partDepth = layout.pitch * 0.86;
-    for(let index = 0; index < capacity; index++)
-    {
-        const pocket = matrixTrayPocketPosition(index, tray);
-        matrixTrayPocketPositions.push({
-            ...pocket,
-            width: partWidth,
-            depth: partDepth
-        });
-    }
-    matrixTrayPartMesh = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffc247, metalness: 0.15, roughness: 0.45 }),
-        capacity
+    matrixTrayGroup.position.set(
+        selective ? anchorX : matrixTrayPosition.x,
+        0,
+        selective ? anchorZ : matrixTrayPosition.z
     );
-    matrixTrayPartMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    matrixTrayGroup.add(matrixTrayPartMesh);
-    matrixTrayPosition = boundedMatrixTrayPosition(
-        matrixTrayPosition.x,
-        matrixTrayPosition.z,
-        tray
-    );
-    matrixTrayGroup.position.set(matrixTrayPosition.x, 0, matrixTrayPosition.z);
-    renderer.domElement.style.cursor = "grab";
-    saveMatrixTrayPosition();
+    renderer.domElement.style.cursor = selective ? "default" : "grab";
+    if(!selective)
+    {
+        saveMatrixTrayPosition();
+    }
     updateMatrixTrayParts();
     updateTrayCycleButton();
 }
 
 function updateMovingPartVisibility()
 {
-    movingPart.visible = carried || !matrixTraySettings().enabled;
+    movingPart.visible = carried ||
+        (!matrixTraySettings().enabled && !currentProduct.selectivePlacement?.enabled);
 }
 
 function updateTrayCycleButton()
@@ -941,7 +1001,8 @@ function updateTrayCycleButton()
     {
         return;
     }
-    const empty = matrixTraySettings().enabled &&
+    const empty = !currentProduct.selectivePlacement?.enabled &&
+        matrixTraySettings().enabled &&
         matrixTrayPocketIndex >= matrixTrayCapacity();
     button.disabled = !empty;
     button.classList.toggle("tray-ready", empty);
@@ -1103,19 +1164,18 @@ function findAvoidingPriority(patch, interposer, priorities)
     ) || null;
 }
 
-function createSelectiveProductionPair()
+function createSelectivePart(categories)
+{
+    const dff = Math.floor(Math.random() * 511) - 255;
+    return {
+        dff,
+        category: classifyDff(dff, categories)
+    };
+}
+
+function createSelectiveProductionPair(patch, interposer)
 {
     const selective = currentProduct.selectivePlacement;
-    const patchDff = Math.floor(Math.random() * 511) - 255;
-    const interposerDff = Math.floor(Math.random() * 511) - 255;
-    const patch = {
-        dff: patchDff,
-        category: classifyDff(patchDff, selective.patchCategories)
-    };
-    const interposer = {
-        dff: interposerDff,
-        category: classifyDff(interposerDff, selective.interposerCategories)
-    };
     const avoidingPriority = findAvoidingPriority(
         patch,
         interposer,
@@ -1130,7 +1190,189 @@ function createSelectiveProductionPair()
 
 function createSelectiveProductionRun()
 {
-    return { completed: [] };
+    const selective = currentProduct.selectivePlacement;
+    const capacity = matrixTrayCapacity();
+    return {
+        completed: [],
+        patchCount: selectiveProductionPlacementCount,
+        nextPatchIndex: 0,
+        feederTray: Array(capacity).fill(null),
+        buffers: selective.bufferLocations.map((enabled) =>
+            enabled ? Array(capacity).fill(null) : []
+        ),
+        cycle: null
+    };
+}
+
+function loadSelectiveFeederTray(run)
+{
+    if(run.feederTray.some(Boolean) || run.nextPatchIndex >= run.patchCount)
+    {
+        return false;
+    }
+    for(let slot = 0; slot < run.feederTray.length; slot++)
+    {
+        if(run.nextPatchIndex >= run.patchCount)
+        {
+            break;
+        }
+        run.feederTray[slot] = createSelectivePart(
+            currentProduct.selectivePlacement.patchCategories
+        );
+        run.nextPatchIndex++;
+    }
+    updateMatrixTrayParts();
+    return true;
+}
+
+function getSelectiveAction(run)
+{
+    const cycle = run.cycle;
+    const buffers = run.buffers;
+    for(let bufferIndex = 0; bufferIndex < buffers.length; bufferIndex++)
+    {
+        const buffer = buffers[bufferIndex];
+        for(let slot = 0; slot < buffer.length; slot++)
+        {
+            const patch = buffer[slot];
+            if(patch && !findAvoidingPriority(
+                patch,
+                cycle.interposer,
+                currentProduct.selectivePlacement.avoidingPriorities
+            ))
+            {
+                return {
+                    patch,
+                    source: { type: "buffer", bufferIndex, slot },
+                    destination: { type: "board" }
+                };
+            }
+        }
+    }
+
+    loadSelectiveFeederTray(run);
+    const feederSlot = run.feederTray.findIndex(Boolean);
+    if(feederSlot >= 0)
+    {
+        const patch = run.feederTray[feederSlot];
+        const priority = findAvoidingPriority(
+            patch,
+            cycle.interposer,
+            currentProduct.selectivePlacement.avoidingPriorities
+        );
+        if(!priority)
+        {
+            return {
+                patch,
+                source: { type: "feeder", slot: feederSlot },
+                destination: { type: "board" }
+            };
+        }
+
+        for(let bufferIndex = 0; bufferIndex < buffers.length; bufferIndex++)
+        {
+            const buffer = buffers[bufferIndex];
+            const slot = buffer.findIndex((item) => !item);
+            if(slot >= 0)
+            {
+                return {
+                    patch,
+                    source: { type: "feeder", slot: feederSlot },
+                    destination: { type: "buffer", bufferIndex, slot }
+                };
+            }
+        }
+    }
+
+    let bestAction = null;
+    let bestRank = -1;
+    for(let bufferIndex = 0; bufferIndex < buffers.length; bufferIndex++)
+    {
+        const buffer = buffers[bufferIndex];
+        for(let slot = 0; slot < buffer.length; slot++)
+        {
+            const patch = buffer[slot];
+            if(!patch)
+            {
+                continue;
+            }
+            const priority = findAvoidingPriority(
+                patch,
+                cycle.interposer,
+                currentProduct.selectivePlacement.avoidingPriorities
+            );
+            const match = priority ? /^AP(\d+)$/.exec(priority.id) : null;
+            const rank = match ? Number(match[1]) : 0;
+            if(!bestAction || rank > bestRank)
+            {
+                bestRank = rank;
+                bestAction = {
+                    patch,
+                    source: { type: "buffer", bufferIndex, slot },
+                    destination: { type: "board" }
+                };
+            }
+        }
+    }
+
+    if(feederSlot >= 0)
+    {
+        const patch = run.feederTray[feederSlot];
+        const priority = findAvoidingPriority(
+            patch,
+            cycle.interposer,
+            currentProduct.selectivePlacement.avoidingPriorities
+        );
+        const match = priority ? /^AP(\d+)$/.exec(priority.id) : null;
+        const rank = match ? Number(match[1]) : 0;
+        if(!bestAction || rank > bestRank)
+        {
+            bestAction = {
+                patch,
+                source: { type: "feeder", slot: feederSlot },
+                destination: { type: "board" }
+            };
+        }
+    }
+
+    return bestAction;
+}
+
+function getSelectiveTrayPosition(source)
+{
+    const label = source.type === "feeder"
+        ? "feeder"
+        : "buffer-" + (source.bufferIndex + 1);
+    const display = trayDisplays.find((item) => item.label === label);
+    const pocket = display && display.pockets[source.slot];
+    if(!pocket)
+    {
+        throw new Error("Selective Placement tray pocket is not available.");
+    }
+    return {
+        x: matrixTrayGroup.position.x + pocket.x,
+        z: matrixTrayGroup.position.z + pocket.z
+    };
+}
+
+function takeSelectivePatch(run, action)
+{
+    if(action.source.type === "feeder")
+    {
+        run.feederTray[action.source.slot] = null;
+    }
+    else
+    {
+        run.buffers[action.source.bufferIndex][action.source.slot] = null;
+    }
+    updateMatrixTrayParts();
+}
+
+function placeSelectivePatchInBuffer(run, action)
+{
+    run.buffers[action.destination.bufferIndex][action.destination.slot] = action.patch;
+    run.cycle.action = null;
+    updateMatrixTrayParts();
 }
 
 function avoidingPriorityColor(priorityId)
@@ -1262,7 +1504,14 @@ window.applyProductToMachine = (product, requestedSelectiveCount) =>
 
     currentProduct = {
         ...product,
-        component: product.component || { width: 1, height: 1, length: 1 }
+        component: product.component || { width: 1, height: 1, length: 1 },
+        selectivePlacement: product.selectivePlacement || {
+            enabled: false,
+            bufferLocations: [false, false, false],
+            patchCategories: [],
+            interposerCategories: [],
+            avoidingPriorities: []
+        }
     };
     selectiveProductionPlacementCount = selectiveCount;
     pcbArea.geometry.dispose();
@@ -1404,7 +1653,21 @@ window.startMachine = () =>
         return;
     }
 
-    if(matrixTraySettings().enabled && matrixTrayPocketIndex >= matrixTrayCapacity())
+    if(
+        currentProduct.selectivePlacement?.enabled &&
+        !selectiveProductionRun
+    )
+    {
+        selectiveProductionRun = createSelectiveProductionRun();
+        activeBoardPlacementCount = getCurrentBoardPlacementCount();
+        renderMatrixTray();
+    }
+
+    if(
+        !selectiveProductionRun &&
+        matrixTraySettings().enabled &&
+        matrixTrayPocketIndex >= matrixTrayCapacity()
+    )
     {
         updateTrayCycleButton();
         console.warn("The matrix tray is empty. Cycle the tray before continuing.");
@@ -1437,6 +1700,7 @@ window.startProduction = () =>
         if(!selectiveProductionRun)
         {
             selectiveProductionRun = createSelectiveProductionRun();
+            renderMatrixTray();
         }
         if(placementIndex === 0)
         {
@@ -1584,8 +1848,35 @@ function machineCycle(deltaTime)
         return;
     }
     
+    const selectiveRun = selectiveProductionRun;
+    let selectiveAction = null;
+    if(selectiveRun)
+    {
+        if(!selectiveRun.cycle)
+        {
+            selectiveRun.cycle = {
+                interposer: createSelectivePart(
+                    currentProduct.selectivePlacement.interposerCategories
+                ),
+                action: null
+            };
+        }
+        if(!selectiveRun.cycle.action)
+        {
+            selectiveRun.cycle.action = getSelectiveAction(selectiveRun);
+        }
+        selectiveAction = selectiveRun.cycle.action;
+        if(!selectiveAction)
+        {
+            machineRunning = false;
+            console.error("Selective Placement has no patch available for the remaining placement.");
+            return;
+        }
+    }
+
     const tray = matrixTraySettings();
     if(
+        !selectiveRun &&
         tray.enabled && matrixTrayPocketIndex >= matrixTrayCapacity() &&
         !carried
     )
@@ -1594,14 +1885,20 @@ function machineCycle(deltaTime)
         updateTrayCycleButton();
         return;
     }
-    const pick = tray.enabled
-        ? worldMatrixTrayPocketPosition(matrixTrayPocketIndex, tray)
-        : { x: 0, z: -20 };
+    const pick = selectiveAction
+        ? getSelectiveTrayPosition(selectiveAction.source)
+        : tray.enabled
+            ? worldMatrixTrayPocketPosition(matrixTrayPocketIndex, tray)
+            : { x: 0, z: -20 };
 
     const target = placements[placementIndex];
 
-    const placeX = target[0];
-    const placeZ = target[1];
+    const destination = selectiveAction &&
+        selectiveAction.destination.type === "buffer"
+        ? getSelectiveTrayPosition(selectiveAction.destination)
+        : null;
+    const placeX = destination ? destination.x : target[0];
+    const placeZ = destination ? destination.z : target[1];
 
     ////////////////////////////////////////////////////
     // MOVE TO PICK
@@ -1636,7 +1933,11 @@ function machineCycle(deltaTime)
         if(nozzle.scale.y > 1.95)
         {
             carried = true;
-            if(tray.enabled)
+            if(selectiveAction)
+            {
+                takeSelectivePatch(selectiveRun, selectiveAction);
+            }
+            else if(tray.enabled)
             {
                 matrixTrayPocketIndex++;
                 updateMatrixTrayParts();
@@ -1681,6 +1982,15 @@ function machineCycle(deltaTime)
 
         if(nozzle.scale.y > 1.95)
         {
+            if(selectiveAction && selectiveAction.destination.type === "buffer")
+            {
+                placeSelectivePatchInBuffer(selectiveRun, selectiveAction);
+                carried = false;
+                state = "moveToPick";
+                movingPart.position.set(0, 2, -20);
+                return;
+            }
+
             const placed =
                 createPart(
                     0x00ffff,
@@ -1718,9 +2028,13 @@ function machineCycle(deltaTime)
             carried = false;
 
             placementIndex++;
-            if(selectiveProductionRun)
+            if(selectiveRun)
             {
-                selectiveProductionRun.completed.push(createSelectiveProductionPair());
+                selectiveRun.completed.push(createSelectiveProductionPair(
+                    selectiveAction.patch,
+                    selectiveRun.cycle.interposer
+                ));
+                selectiveRun.cycle = null;
             }
 
             state = "moveToPick";
@@ -1728,7 +2042,8 @@ function machineCycle(deltaTime)
             // stop if all placements are done
             if(
                 placementIndex >= activeBoardPlacementCount ||
-                (tray.enabled && matrixTrayPocketIndex >= matrixTrayCapacity())
+                (!selectiveRun && tray.enabled &&
+                 matrixTrayPocketIndex >= matrixTrayCapacity())
             ) {
                 machineRunning = false;
             }
