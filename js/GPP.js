@@ -172,6 +172,8 @@ const BOARD_ENTRY_X = -40;
 const BOARD_CENTER_X = 0;
 const BOARD_EXIT_X = 40;
 const BOARD_CONVEYOR_SPEED = 75;
+let boardTransferSpeed = BOARD_CONVEYOR_SPEED;
+let productionSpeedPercent = 100;
 const BOARD_LIFT_SPEED = 5;
 const BOARD_BOTTOM_LOCAL_Y = 1;
 const LIFT_PLATFORM_DOWN_Y = 0;
@@ -1319,6 +1321,10 @@ window.applyProductToMachine = (product, requestedSelectiveCount) =>
     });
 
     selectiveProductionRun = null;
+    completedBoardCount = 0;
+    productionStartBoardCount = 0;
+    document.getElementById("boardCount").textContent =
+        "Boards completed: " + completedBoardCount;
     activeBoardPlacementCount = placements.length;
     placementIndex = 0;
     matrixTrayPocketIndex = 0;
@@ -1491,6 +1497,23 @@ productionBoardLimitInput.addEventListener("change", () =>
     applyProductionBoardLimit(productionBoardLimitInput);
 });
 
+const productionSpeedInput = document.getElementById("productionSpeed");
+const productionSpeedValue = document.getElementById("productionSpeedValue");
+productionSpeedInput.addEventListener("input", () =>
+{
+    productionSpeedPercent = Number(productionSpeedInput.value);
+    productionSpeedValue.value = productionSpeedPercent + "%";
+});
+
+const boardTransferSpeedInput = document.getElementById("boardTransferSpeed");
+const boardTransferSpeedValue = document.getElementById("boardTransferSpeedValue");
+boardTransferSpeedInput.addEventListener("input", () =>
+{
+    const speedPercent = Number(boardTransferSpeedInput.value);
+    boardTransferSpeed = BOARD_CONVEYOR_SPEED * speedPercent / 100;
+    boardTransferSpeedValue.value = speedPercent + "%";
+});
+
 window.stopMachine = () =>
 {
     productionRunning = false;
@@ -1548,8 +1571,11 @@ window.setProductionView = () =>
 // MACHINE CYCLE
 ////////////////////////////////////////////////////////
 
-function machineCycle()
+function machineCycle(deltaTime)
 {
+    const adjustment =
+        1 - Math.pow(0.9, deltaTime * 60 * productionSpeedPercent / 100);
+
     // stop if all placements are done
     if(placementIndex >= activeBoardPlacementCount) {
         console.log("all placements are done");
@@ -1584,10 +1610,10 @@ function machineCycle()
     if(state === "moveToPick")
     {
         gantry.position.x +=
-            (pick.x - gantry.position.x) * 0.1;
+            (pick.x - gantry.position.x) * adjustment;
 
         gantry.position.z +=
-            (pick.z - gantry.position.z) * 0.1;
+            (pick.z - gantry.position.z) * adjustment;
 
         if(
             Math.abs(gantry.position.x - pick.x) < 0.2 &&
@@ -1605,7 +1631,7 @@ function machineCycle()
     else if(state === "pick")
     {
         nozzle.scale.y +=
-            (2 - nozzle.scale.y) * 0.1;
+            (2 - nozzle.scale.y) * adjustment;
 
         if(nozzle.scale.y > 1.95)
         {
@@ -1627,13 +1653,13 @@ function machineCycle()
     else if(state === "moveToPlace")
     {
         nozzle.scale.y +=
-            (1 - nozzle.scale.y) * 0.1;
+            (1 - nozzle.scale.y) * adjustment;
 
         gantry.position.x +=
-            (placeX - gantry.position.x) * 0.1;
+            (placeX - gantry.position.x) * adjustment;
 
         gantry.position.z +=
-            (placeZ - gantry.position.z) * 0.1;
+            (placeZ - gantry.position.z) * adjustment;
 
         if(
             Math.abs(gantry.position.x - placeX) < 0.2 &&
@@ -1651,7 +1677,7 @@ function machineCycle()
     else if(state === "place")
     {
         nozzle.scale.y +=
-            (2 - nozzle.scale.y) * 0.1;
+            (2 - nozzle.scale.y) * adjustment;
 
         if(nozzle.scale.y > 1.95)
         {
@@ -1761,7 +1787,7 @@ function updateConveyorBelts(deltaTime, direction)
 {
     const beltDistance =
         direction *
-        BOARD_CONVEYOR_SPEED *
+        boardTransferSpeed *
         deltaTime;
 
     for(const tread of beltTreads)
@@ -1783,7 +1809,7 @@ function updateConveyorBelts(deltaTime, direction)
 
     const rollerRotation =
         -direction *
-        BOARD_CONVEYOR_SPEED /
+        boardTransferSpeed /
         BELT_RADIUS *
         deltaTime;
 
@@ -1837,7 +1863,7 @@ function updateBoardTransport(deltaTime)
         boardGroup.position.x = Math.min(
             BOARD_CENTER_X,
             boardGroup.position.x +
-                BOARD_CONVEYOR_SPEED * deltaTime
+                boardTransferSpeed * deltaTime
         );
 
         if(boardGroup.position.x >= BOARD_CENTER_X)
@@ -1933,7 +1959,7 @@ function updateBoardTransport(deltaTime)
         boardGroup.position.x = Math.min(
             BOARD_EXIT_X,
             boardGroup.position.x +
-                BOARD_CONVEYOR_SPEED * deltaTime
+                boardTransferSpeed * deltaTime
         );
 
         if(boardGroup.position.x >= BOARD_EXIT_X)
@@ -2068,7 +2094,7 @@ function animate()
 
     if(machineRunning)
     {
-        machineCycle();
+        machineCycle(deltaTime);
     }
     updateProductionController();
     updateMovingPartVisibility();

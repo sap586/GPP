@@ -81,6 +81,28 @@ button.tray-ready{
     outline-offset:1px;
 }
 
+#speedControls{
+    display:grid;
+    gap:8px;
+    width:250px;
+    margin-top:12px;
+}
+
+.speed-control{
+    display:grid;
+    grid-template-columns:1fr auto;
+    align-items:center;
+    gap:4px 8px;
+    font-size:13px;
+}
+
+.speed-control input{
+    grid-column:1 / -1;
+    width:100%;
+    margin:0;
+    accent-color:#2f6fed;
+}
+
 #selectiveProductionReport{
     width:min(620px, calc(100vw - 32px));
     max-height:80vh;
@@ -519,6 +541,19 @@ button.tray-ready{
     <div id="cameraInfo" style="margin-top:10px;">
         pos : (0.00, 70.00, 0.01)<br>
         rot : (0.00, 0.00, 0.00)
+    </div>
+
+    <div id="speedControls">
+        <label class="speed-control" for="productionSpeed">
+            <span>Production speed</span>
+            <output id="productionSpeedValue" for="productionSpeed">100%</output>
+            <input id="productionSpeed" type="range" min="25" max="200" step="25" value="100">
+        </label>
+        <label class="speed-control" for="boardTransferSpeed">
+            <span>Board transfer speed</span>
+            <output id="boardTransferSpeedValue" for="boardTransferSpeed">100%</output>
+            <input id="boardTransferSpeed" type="range" min="25" max="200" step="25" value="100">
+        </label>
     </div>
 
 </div>
