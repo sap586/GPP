@@ -1153,11 +1153,18 @@ function updateTotalTime()
         String(seconds).padStart(2, "0");
 }
 
-function resetTotalTime()
+function startTotalTime()
 {
     productLoadedAt = performance.now();
     lastDisplayedElapsedSecond = -1;
     updateTotalTime();
+}
+
+function clearTotalTime()
+{
+    productLoadedAt = null;
+    lastDisplayedElapsedSecond = -1;
+    document.getElementById("totalTime").textContent = "Total time: 00:00";
 }
 
 function getCurrentBoardPlacementCount()
@@ -1450,6 +1457,12 @@ function showSelectiveProductionReport(run)
                 ? "#ffffff"
                 : "#261010";
         }
+        else
+        {
+            priorityCell.textContent = "None";
+            row.style.backgroundColor = "#2e7d32";
+            row.style.color = "#ffffff";
+        }
         row.append(placementCell, patchCell, interposerCell, priorityCell);
         rows.appendChild(row);
     });
@@ -1604,7 +1617,7 @@ window.applyProductToMachine = (product, requestedSelectiveCount) =>
     productionStartBoardCount = 0;
     document.getElementById("boardCount").textContent =
         "Boards completed: " + completedBoardCount;
-    resetTotalTime();
+    clearTotalTime();
     activeBoardPlacementCount = placements.length;
     placementIndex = 0;
     matrixTrayPocketIndex = 0;
@@ -1756,6 +1769,7 @@ window.startProduction = () =>
     }
 
     productionStartBoardCount = completedBoardCount;
+    startTotalTime();
     productionRunning = true;
     updateProductionController();
 };

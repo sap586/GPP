@@ -479,7 +479,16 @@ button.tray-ready{
     flex-wrap:wrap;
     gap:8px;
 }
-
+#productEditorDialog .selective-actions[hidden]{
+    display:none;
+}
+#productEditorDialog .category-range-section{
+    margin:16px 0;
+}
+#productEditorDialog .category-range-section h4{
+    margin:0 0 6px;
+    font-size:13px;
+}
 #productEditorDialog .table-wrap{overflow-x:auto;}
 #productEditorDialog .config-table{width:100%;border-collapse:collapse;}
 
@@ -496,11 +505,111 @@ button.tray-ready{
     font-weight:600;
 }
 
+@keyframes avoiding-priority-highlight{
+    0%, 20%{background-color:rgba(246,203,101,.38);}
+    100%{background-color:transparent;}
+}
+#productEditorDialog #avoidingPriorityRows tr.priority-highlight{
+    animation:avoiding-priority-highlight 2.6s ease-out;
+}
+
 #productEditorDialog .config-table td:first-child{white-space:nowrap;}
 #productEditorDialog .config-table .range-input{min-width:90px;}
 #productEditorDialog .config-table .category-select{min-width:150px;}
 #productEditorDialog .config-table .icon-button{padding:6px 9px;}
 
+#productEditorDialog .category-view-toggle{margin-left:auto;}
+#productEditorDialog .visual-category-editor{min-width:0;}
+#productEditorDialog .range-axis{
+    position:relative;
+    height:24px;
+    margin:8px 0 4px;
+    color:#aab2bd;
+    font-size:11px;
+}
+#productEditorDialog .range-axis span{
+    position:absolute;
+    transform:translateX(-50%);
+}
+#productEditorDialog .range-axis span:first-child{transform:none;}
+#productEditorDialog .range-axis span:last-child{transform:translateX(-100%);}
+#productEditorDialog .range-track{
+    position:relative;
+    height:48px;
+    border:1px solid #454d58;
+    border-radius:4px;
+    background:
+        linear-gradient(to right, transparent calc(25% - .5px), #454d58 25%, transparent calc(25% + .5px)),
+        linear-gradient(to right, transparent calc(50% - .5px), #454d58 50%, transparent calc(50% + .5px)),
+        linear-gradient(to right, transparent calc(75% - .5px), #454d58 75%, transparent calc(75% + .5px)),
+        #202329;
+    cursor:crosshair;
+    touch-action:none;
+    overflow:hidden;
+}
+#productEditorDialog .range-track:focus-visible{
+    outline:2px solid #6ca8ff;
+    outline-offset:2px;
+}
+#productEditorDialog .range-segment{
+    position:absolute;
+    z-index:1;
+    top:5px;
+    bottom:5px;
+    min-width:2px;
+    border:1px solid transparent;
+    border-radius:3px;
+    opacity:.9;
+    pointer-events:none;
+}
+#productEditorDialog .range-segment.is-selected{
+    z-index:2;
+    border-color:#fff;
+    opacity:1;
+}
+#productEditorDialog .range-segment-label{
+    display:block;
+    overflow:hidden;
+    padding:0 4px;
+    color:#111820;
+    font-size:12px;
+    font-weight:700;
+    line-height:36px;
+    text-align:center;
+    text-overflow:clip;
+    white-space:nowrap;
+    pointer-events:none;
+}
+#productEditorDialog .range-preview{
+    position:absolute;
+    z-index:3;
+    top:4px;
+    bottom:4px;
+    border:1px dashed #f6cb65;
+    border-radius:3px;
+    background:rgba(246,203,101,.18);
+    pointer-events:none;
+}
+#productEditorDialog .range-pending-marker{
+    position:absolute;
+    z-index:4;
+    top:0;
+    bottom:0;
+    width:2px;
+    background:#f6cb65;
+    transform:translateX(-1px);
+    pointer-events:none;
+}
+#productEditorDialog .range-pending-marker[hidden]{display:none;}
+#productEditorDialog .visual-range-value{
+    display:block;
+    min-height:18px;
+    margin-top:8px;
+    color:#d5dbe4;
+    font-size:12px;
+    font-variant-numeric:tabular-nums;
+}
+#productEditorDialog .range-selection-status{min-height:18px;}
 #productEditorDialog .dialog-note,
 #productEditorDialog .dialog-error{
     margin:10px 0;
@@ -696,6 +805,7 @@ button.tray-ready{
     <dialog id="selectivePlacementDialog" aria-labelledby="selectivePlacementTitle">
         <div class="dialog-header">
             <h2 id="selectivePlacementTitle">Selective Placement</h2>
+            <button id="categoryViewToggle" class="category-view-toggle" type="button">Switch to regular view</button>
             <button type="button" data-close-dialog="selectivePlacementDialog" aria-label="Close selective placement">Close</button>
         </div>
         <div class="dialog-body">
@@ -708,10 +818,26 @@ button.tray-ready{
             <p class="dialog-note">Selective Placement fixes the feeder at the bottom-left. Each selected buffer is an empty tray with the same pocket capacity as the feeder.</p>
             <section class="selective-section">
                 <h3>Categories</h3>
-                <div class="selective-actions">
+                <div id="categoryLaunchers" class="selective-actions">
                     <button id="editPatchCategories" type="button">Patch Categories</button>
                     <button id="editInterposerCategories" type="button">Interposer Categories</button>
                 </div>
+                <section id="modernCategoryEditor" class="modern-category-editor" hidden>
+                    <p class="dialog-note">Each bar spans -255 to 255. Drag an empty part to create the next category, or click two points. Drag a segment's edge to resize it, its center to move it, or right-click a segment (or select it and press Delete) to remove it. Changes save automatically.</p>
+                    <p class="dialog-note">Click one Patch and one Interposer category to add an Avoiding Priority. The latest clicked category in each bar is paired; select both again after each new priority.</p>
+                    <div class="category-range-section">
+                        <h4>Patch categories</h4>
+                        <div id="patchVisualCategoryRows"></div>
+                        <p id="patchRangeSelectionStatus" class="dialog-note range-selection-status" role="status" aria-live="polite"></p>
+                    </div>
+                    <div class="category-range-section">
+                        <h4>Interposer categories</h4>
+                        <div id="interposerVisualCategoryRows"></div>
+                        <p id="interposerRangeSelectionStatus" class="dialog-note range-selection-status" role="status" aria-live="polite"></p>
+                    </div>
+                    <p class="dialog-note">Ranges include Min and exclude Max: [Min, Max). Adjacent ranges may share a boundary.</p>
+                    <p id="categoryError" class="dialog-error" role="status" aria-live="polite"></p>
+                </section>
             </section>
             <section class="selective-section">
                 <h3>Avoiding Priorities</h3>
@@ -744,7 +870,7 @@ button.tray-ready{
             </div>
             <button id="addCategory" type="button">Add Category</button>
             <p class="dialog-note">Values are from -255 to 255. Ranges include Min and exclude Max: [Min, Max). Empty endpoints use -255 or 255. Adjacent ranges may share a boundary.</p>
-            <p id="categoryError" class="dialog-error" role="status" aria-live="polite"></p>
+            <p id="numericCategoryError" class="dialog-error" role="status" aria-live="polite"></p>
         </div>
         <div class="dialog-footer">
             <button id="cancelCategories" type="button">Cancel</button>

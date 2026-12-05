@@ -36,6 +36,13 @@ let drag = null;
 let view = { width: 0, height: 0, scale: 1, left: 0, top: 0 };
 let editingCategoryType = "patch";
 let categoryDraft = [];
+let categoryEditorMode = "modern";
+let selectedCategoryId = null;
+let selectedCategoryIds = { patch: null, interposer: null };
+let automaticPrioritySelections = { patch: null, interposer: null };
+let categoryCreationStarts = { patch: null, interposer: null };
+let categoryDraftByType = null;
+const categoryColors = ["#7d8da5", "#b4c85a", "#7dacc8", "#c78c66", "#a58bc7", "#65b99c"];
 
 function defaultSelectivePlacement()
 {
@@ -433,6 +440,18 @@ function categoryLabel(category)
     return category.id + " [" + category.min + ", " + category.max + ")";
 }
 
+function categoryColor(categoryId)
+{
+    const match = /^[PI](\d+)$/.exec(categoryId);
+    const index = match ? Number(match[1]) - 1 : 0;
+    if(index < categoryColors.length)
+    {
+        return categoryColors[index];
+    }
+    const hue = (330 + (index - categoryColors.length) * 137.508) % 360;
+    return "hsl(" + hue + " 48% 62%)";
+}
+
 function priorityPairExists(patchCategory, interposerCategory, exceptId)
 {
     return product.selectivePlacement.avoidingPriorities.some((priority) =>
@@ -442,20 +461,78 @@ function priorityPairExists(patchCategory, interposerCategory, exceptId)
     );
 }
 
-function addPriorityForCategory(type, categoryId)
+function highlightAvoidingPriority(priorityId)
 {
-    const patchCategory = type === "patch" ? categoryId : null;
-    const interposerCategory = type === "interposer" ? categoryId : null;
-    if(priorityPairExists(patchCategory, interposerCategory))
+    const body = document.getElementById("avoidingPriorityRows");
+    const row = Array.from(body.children).find((item) =>
+        item.dataset.priorityId === priorityId
+    );
+    if(!row)
     {
         return;
     }
+    row.classList.remove("priority-highlight");
+    void row.offsetWidth;
+    row.classList.add("priority-highlight");
+    row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function addAutomaticPriority(patchCategory, interposerCategory)
+{
     const priorities = product.selectivePlacement.avoidingPriorities;
-    priorities.push({
+    const existing = priorities.find((priority) =>
+        (priority.patchCategory || null) === (patchCategory || null) &&
+        (priority.interposerCategory || null) === (interposerCategory || null)
+    );
+    if(existing)
+    {
+        document.getElementById("avoidingPriorityError").textContent =
+            "That patch/interposer pair already exists.";
+        automaticPrioritySelections = { patch: null, interposer: null };
+        highlightAvoidingPriority(existing.id);
+        return null;
+    }
+
+    const priority = {
         id: nextPriorityId(priorities),
         patchCategory,
         interposerCategory
-    });
+    };
+    priorities.push(priority);
+    automaticPrioritySelections = { patch: null, interposer: null };
+    renderAvoidingPriorities();
+    return priority.id;
+}
+
+function addAutomaticPriorityForSelection(type, categoryId)
+{
+    const previousSelection = automaticPrioritySelections[type];
+    automaticPrioritySelections[type] = categoryId;
+    document.getElementById("avoidingPriorityError").textContent = "";
+
+    for(const categoryType of ["patch", "interposer"])
+    {
+        const selectedId = automaticPrioritySelections[categoryType];
+        if(selectedId && !categoryCollection(categoryType).some((category) => category.id === selectedId))
+        {
+            automaticPrioritySelections[categoryType] = null;
+        }
+    }
+
+    const patchCategory = automaticPrioritySelections.patch;
+    const interposerCategory = automaticPrioritySelections.interposer;
+    if(patchCategory && interposerCategory)
+    {
+        return addAutomaticPriority(patchCategory, interposerCategory);
+    }
+    if(previousSelection === categoryId)
+    {
+        return addAutomaticPriority(
+            type === "patch" ? categoryId : null,
+            type === "interposer" ? categoryId : null
+        );
+    }
+    return null;
 }
 
 function renderAvoidingPriorities()
@@ -466,6 +543,7 @@ function renderAvoidingPriorities()
     for(const priority of product.selectivePlacement.avoidingPriorities)
     {
         const row = document.createElement("tr");
+        row.dataset.priorityId = priority.id;
         const idCell = document.createElement("td");
         idCell.textContent = priority.id;
         row.appendChild(idCell);
@@ -533,6 +611,509 @@ function renderAvoidingPriorities()
     }
 }
 
+function categoryRange(category)
+{
+    const minValue = category.min == null || String(category.min).trim() === ""
+        ? -255
+        : Number(category.min);
+    const maxValue = category.max == null || String(category.max).trim() === ""
+        ? 255
+        : Number(category.max);
+    const min = Number.isFinite(minValue) ? minValue : -255;
+    const max = Number.isFinite(maxValue) ? maxValue : 255;
+    return { min, max };
+}
+
+function categoryRangeLabel(category)
+{
+    const range = categoryRange(category);
+    return "[" + range.min + ", " + range.max + ")";
+}
+
+function rangePosition(value)
+{
+    return ((value + 255) / 510) * 100;
+}
+
+function renderModernCategoryDraft(type)
+{
+    let draft = categoryDraftByType[type];
+    let selectedId = selectedCategoryIds[type];
+    let creationStart = categoryCreationStarts[type];
+    const rows = document.getElementById(type + "VisualCategoryRows");
+    const status = document.getElementById(type + "RangeSelectionStatus");
+    rows.replaceChildren();
+    if(!draft.some((category) => category.id === selectedId))
+    {
+        selectedId = draft[0]?.id || null;
+        selectedCategoryIds[type] = selectedId;
+    }
+
+    const axis = document.createElement("div");
+    axis.className = "range-axis";
+    for(const [label, position] of [
+        ["-255", 0],
+        ["-128", 25],
+        ["0", 50],
+        ["128", 75],
+        ["255", 100]
+    ])
+    {
+        const tick = document.createElement("span");
+        tick.textContent = label;
+        tick.style.left = position + "%";
+        axis.appendChild(tick);
+    }
+    const track = document.createElement("div");
+    track.className = "range-track";
+    track.tabIndex = 0;
+    track.setAttribute("role", "group");
+    track.setAttribute("aria-label", type + " category ranges from -255 to 255");
+    const segmentNodes = new Map();
+    for(const category of [...draft]
+        .sort((a, b) => categoryRange(a).min - categoryRange(b).min))
+    {
+        const segment = document.createElement("div");
+        segment.className = "range-segment";
+        segment.style.backgroundColor = categoryColor(category.id);
+        const label = document.createElement("span");
+        label.className = "range-segment-label";
+        label.textContent = category.id;
+        label.setAttribute("aria-hidden", "true");
+        segment.appendChild(label);
+        track.appendChild(segment);
+        segmentNodes.set(category.id, segment);
+    }
+    const preview = document.createElement("div");
+    preview.className = "range-preview";
+    preview.hidden = true;
+    const previewLabel = document.createElement("span");
+    previewLabel.className = "range-segment-label";
+    preview.appendChild(previewLabel);
+    const pendingMarker = document.createElement("span");
+    pendingMarker.className = "range-pending-marker";
+    pendingMarker.hidden = true;
+    pendingMarker.setAttribute("aria-hidden", "true");
+    const rangeText = document.createElement("output");
+    rangeText.className = "visual-range-value";
+    rangeText.setAttribute("aria-live", "polite");
+    track.append(preview, pendingMarker);
+    rows.append(axis, track, rangeText);
+
+    const refreshSegments = () =>
+    {
+        for(const category of draft)
+        {
+            const segment = segmentNodes.get(category.id);
+            if(!segment)
+            {
+                continue;
+            }
+            const range = categoryRange(category);
+            const left = rangePosition(range.min);
+            const right = rangePosition(range.max);
+            segment.style.left = left + "%";
+            segment.style.width = Math.max(0, right - left) + "%";
+            segment.classList.toggle("is-selected", category.id === selectedId);
+            segment.title = category.id + " " + categoryRangeLabel(category);
+        }
+        const selectedCategory = draft.find((category) => category.id === selectedId);
+        rangeText.textContent = selectedCategory
+            ? selectedCategory.id + " " + categoryRangeLabel(selectedCategory)
+            : "Drag across the bar to create " + nextCategoryId(type, draft) + ".";
+    };
+    const updatePendingMarker = (value) =>
+    {
+        pendingMarker.hidden = value == null;
+        if(value != null)
+        {
+            pendingMarker.style.left = rangePosition(value) + "%";
+        }
+    };
+    const updatePreview = (first, second) =>
+    {
+        let min = Math.min(first, second);
+        let max = Math.max(first, second);
+        if(min === max)
+        {
+            if(max < 255)
+            {
+                max++;
+            }
+            else
+            {
+                min--;
+            }
+        }
+        preview.style.left = rangePosition(min) + "%";
+        preview.style.width = rangePosition(max) - rangePosition(min) + "%";
+        previewLabel.textContent = nextCategoryId(type, draft);
+        preview.hidden = false;
+        rangeText.textContent = previewLabel.textContent + " [" + min + ", " + max + ")";
+        return categoryRangeLabel({ min, max });
+    };
+    const pointAt = (event) =>
+    {
+        const bounds = track.getBoundingClientRect();
+        return Math.max(-255, Math.min(255,
+            Math.round(((event.clientX - bounds.left) / bounds.width) * 510 - 255)
+        ));
+    };
+    const categoryAtPoint = (point) =>
+        draft.find((category) =>
+        {
+            const range = categoryRange(category);
+            return point >= range.min && point < range.max;
+        }) || draft.find((category) => categoryRange(category).max === point);
+    const findOverlap = (min, max, exceptId) =>
+        draft.find((category) =>
+        {
+            if(category.id === exceptId)
+            {
+                return false;
+            }
+            const range = categoryRange(category);
+            return min < range.max && range.min < max;
+        });
+    const normalizeRange = (first, second) =>
+    {
+        let min = Math.min(first, second);
+        let max = Math.max(first, second);
+        if(min === max)
+        {
+            if(max < 255)
+            {
+                max++;
+            }
+            else
+            {
+                min--;
+            }
+        }
+        return { min, max };
+    };
+    const createCategory = (first, second) =>
+    {
+        creationStart = null;
+        categoryCreationStarts[type] = null;
+        const { min, max } = normalizeRange(first, second);
+        const id = nextCategoryId(type, draft);
+        const overlap = findOverlap(min, max);
+        if(overlap)
+        {
+            refreshSegments();
+            document.getElementById("categoryError").textContent =
+                "That range overlaps " + overlap.id + ".";
+            status.textContent = "Range not added: it overlaps " + overlap.id + ".";
+            return;
+        }
+        draft.push({ id, min: String(min), max: String(max) });
+        categoryDraftByType[type] = draft;
+        selectedId = id;
+        selectedCategoryIds[type] = id;
+        document.getElementById("categoryError").textContent = "";
+        if(!persistModernCategories())
+        {
+            draft.pop();
+            categoryDraftByType[type] = draft;
+            selectedId = null;
+            selectedCategoryIds[type] = null;
+            refreshSegments();
+            return;
+        }
+        renderModernCategoryDraft(type);
+        status.textContent = id + " created: " + categoryRangeLabel(draft[draft.length - 1]);
+    };
+    const setExistingRange = (category, min, max) =>
+    {
+        category.min = String(min);
+        category.max = String(max);
+        refreshSegments();
+    };
+    const validateEditedRange = (category, originalRange) =>
+    {
+        const range = categoryRange(category);
+        const overlap = findOverlap(range.min, range.max, category.id);
+        if(overlap)
+        {
+            category.min = String(originalRange.min);
+            category.max = String(originalRange.max);
+            refreshSegments();
+            document.getElementById("categoryError").textContent =
+                category.id + " overlaps " + overlap.id + ".";
+            status.textContent = "Range unchanged: it would overlap " + overlap.id + ".";
+            return false;
+        }
+        document.getElementById("categoryError").textContent = "";
+        status.textContent = category.id + " range: " + categoryRangeLabel(category);
+        return true;
+    };
+    const removeCategory = (category) =>
+    {
+        const previousDraft = draft;
+        draft = draft.filter((item) => item.id !== category.id);
+        categoryDraftByType[type] = draft;
+        selectedId = draft[0]?.id || null;
+        selectedCategoryIds[type] = selectedId;
+        creationStart = null;
+        categoryCreationStarts[type] = null;
+        document.getElementById("categoryError").textContent = "";
+        if(!persistModernCategories())
+        {
+            draft = previousDraft;
+            categoryDraftByType[type] = draft;
+            selectedId = category.id;
+            selectedCategoryIds[type] = selectedId;
+            refreshSegments();
+            return false;
+        }
+        if(automaticPrioritySelections[type] === category.id)
+        {
+            automaticPrioritySelections[type] = null;
+        }
+        renderModernCategoryDraft(type);
+        status.textContent = category.id + " removed.";
+        return true;
+    };
+    let activePointer = null;
+    track.addEventListener("contextmenu", (event) =>
+    {
+        const category = categoryAtPoint(pointAt(event));
+        if(!category)
+        {
+            return;
+        }
+        event.preventDefault();
+        selectedId = category.id;
+        selectedCategoryIds[type] = selectedId;
+        removeCategory(category);
+    });
+    track.addEventListener("pointerdown", (event) =>
+    {
+        if(event.button !== 0)
+        {
+            return;
+        }
+        event.preventDefault();
+        const point = pointAt(event);
+        const category = creationStart == null ? categoryAtPoint(point) : null;
+        let mode = "create";
+        let originalRange = null;
+        if(category)
+        {
+            creationStart = null;
+            categoryCreationStarts[type] = null;
+            updatePendingMarker(null);
+            selectedId = category.id;
+            selectedCategoryIds[type] = selectedId;
+            originalRange = categoryRange(category);
+            const bounds = track.getBoundingClientRect();
+            const edgeDistance = Math.max(2, (8 / bounds.width) * 510);
+            mode = Math.abs(point - originalRange.min) <= edgeDistance
+                ? "min"
+                : Math.abs(point - originalRange.max) <= edgeDistance
+                    ? "max"
+                    : "move";
+            refreshSegments();
+        }
+        else
+        {
+            selectedId = null;
+            selectedCategoryIds[type] = null;
+            refreshSegments();
+        }
+        activePointer = {
+            mode,
+            category,
+            point: creationStart == null ? point : creationStart,
+            gesturePoint: point,
+            clientX: event.clientX,
+            moved: false,
+            originalRange
+        };
+        track.setPointerCapture(event.pointerId);
+    });
+    track.addEventListener("pointermove", (event) =>
+    {
+        if(!activePointer)
+        {
+            const point = pointAt(event);
+            const category = categoryAtPoint(point);
+            if(category)
+            {
+                const range = categoryRange(category);
+                const edgeDistance = Math.max(2, (8 / track.getBoundingClientRect().width) * 510);
+                track.style.cursor =
+                    Math.abs(point - range.min) <= edgeDistance ||
+                    Math.abs(point - range.max) <= edgeDistance
+                        ? "ew-resize"
+                        : "grab";
+            }
+            else
+            {
+                track.style.cursor = "crosshair";
+            }
+            return;
+        }
+        if(Math.abs(event.clientX - activePointer.clientX) > 3)
+        {
+            activePointer.moved = true;
+        }
+        if(!activePointer.moved)
+        {
+            return;
+        }
+        const point = pointAt(event);
+        if(activePointer.mode === "create")
+        {
+            creationStart = null;
+            categoryCreationStarts[type] = null;
+            selectedId = null;
+            selectedCategoryIds[type] = null;
+            refreshSegments();
+            updatePendingMarker(null);
+            const previewRange = updatePreview(activePointer.point, point);
+            status.textContent = previewLabel.textContent + " live selection: " + previewRange;
+            return;
+        }
+        const { min, max } = activePointer.originalRange;
+        const delta = point - activePointer.gesturePoint;
+        if(activePointer.mode === "min")
+        {
+            setExistingRange(
+                activePointer.category,
+                Math.max(-255, Math.min(point, max - 1)),
+                max
+            );
+        }
+        else if(activePointer.mode === "max")
+        {
+            setExistingRange(
+                activePointer.category,
+                min,
+                Math.max(min + 1, Math.min(255, point))
+            );
+        }
+        else
+        {
+            let nextMin = min + delta;
+            let nextMax = max + delta;
+            if(nextMin < -255)
+            {
+                nextMax += -255 - nextMin;
+                nextMin = -255;
+            }
+            if(nextMax > 255)
+            {
+                nextMin -= nextMax - 255;
+                nextMax = 255;
+            }
+            setExistingRange(activePointer.category, nextMin, nextMax);
+        }
+        status.textContent = activePointer.category.id + " live range: " +
+            categoryRangeLabel(activePointer.category);
+    });
+    track.addEventListener("pointerup", (event) =>
+    {
+        if(!activePointer)
+        {
+            return;
+        }
+        const pointer = activePointer;
+        const point = pointAt(event);
+        activePointer = null;
+        if(pointer.mode === "create")
+        {
+            if(pointer.moved || creationStart != null)
+            {
+                createCategory(pointer.point, point);
+                updatePendingMarker(null);
+                preview.hidden = true;
+            }
+            else
+            {
+                creationStart = point;
+                categoryCreationStarts[type] = point;
+                updatePendingMarker(point);
+                status.textContent = "Start set to " + point +
+                    ". Click the end of the range, or drag across the bar to create " +
+                    nextCategoryId(type, draft) + ".";
+            }
+            return;
+        }
+        selectedId = pointer.category.id;
+        selectedCategoryIds[type] = selectedId;
+        refreshSegments();
+        if(pointer.moved)
+        {
+            if(validateEditedRange(pointer.category, pointer.originalRange))
+            {
+                persistModernCategories();
+            }
+        }
+        else
+        {
+            const priorityId = addAutomaticPriorityForSelection(type, pointer.category.id);
+            status.textContent = pointer.category.id + " selected: " +
+                categoryRangeLabel(pointer.category) +
+                ". Drag its edges to resize, drag its center to move, or press Delete to remove it.";
+            if(priorityId)
+            {
+                status.textContent += " Avoiding Priority " + priorityId + " created.";
+            }
+        }
+    });
+    track.addEventListener("pointercancel", () =>
+    {
+        activePointer = null;
+        preview.hidden = true;
+    });
+    track.addEventListener("keydown", (event) =>
+    {
+        const category = draft.find((item) => item.id === selectedId);
+        if((event.key === "Delete" || event.key === "Backspace") && category)
+        {
+            event.preventDefault();
+            removeCategory(category);
+            return;
+        }
+        if((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || !category)
+        {
+            return;
+        }
+        event.preventDefault();
+        const originalRange = categoryRange(category);
+        const step = event.key === "ArrowRight" ? 1 : -1;
+        if(event.shiftKey)
+        {
+            const minimumGap = Math.min(1, 255 - originalRange.min);
+            setExistingRange(category, originalRange.min,
+                Math.max(originalRange.min + minimumGap,
+                    Math.min(255, originalRange.max + step)));
+        }
+        else
+        {
+            const width = originalRange.max - originalRange.min;
+            const min = Math.max(-255, Math.min(255 - width, originalRange.min + step));
+            setExistingRange(category, min, min + width);
+        }
+        if(validateEditedRange(category, originalRange))
+        {
+            persistModernCategories();
+        }
+    });
+    if(creationStart != null)
+    {
+        updatePendingMarker(creationStart);
+    }
+    refreshSegments();
+    if(!draft.length)
+    {
+        status.textContent = "Drag across the bar or click two points to create " +
+            nextCategoryId(type, draft) + ".";
+    }
+}
+
 function renderCategoryDraft()
 {
     const body = document.getElementById("categoryRows");
@@ -567,7 +1148,7 @@ function renderCategoryDraft()
                         : row.querySelectorAll("input")[0];
                     oppositeInput.value = category[opposite];
                 }
-                document.getElementById("categoryError").textContent = "";
+                document.getElementById("numericCategoryError").textContent = "";
             });
             input.addEventListener("blur", () =>
             {
@@ -601,6 +1182,43 @@ function renderCategoryDraft()
     }
 }
 
+function beginCategoryDraft()
+{
+    categoryDraftByType = {
+        patch: product.selectivePlacement.patchCategories.map((category) => ({
+            id: category.id,
+            min: String(category.min),
+            max: String(category.max)
+        })),
+        interposer: product.selectivePlacement.interposerCategories.map((category) => ({
+            id: category.id,
+            min: String(category.min),
+            max: String(category.max)
+        }))
+    };
+    selectedCategoryIds = {
+        patch: categoryDraftByType.patch[0]?.id || null,
+        interposer: categoryDraftByType.interposer[0]?.id || null
+    };
+    automaticPrioritySelections = { patch: null, interposer: null };
+    categoryCreationStarts = { patch: null, interposer: null };
+    document.getElementById("categoryError").textContent = "";
+    document.getElementById("avoidingPriorityError").textContent = "";
+    renderModernCategoryDraft("patch");
+    renderModernCategoryDraft("interposer");
+}
+
+function renderCategoryView()
+{
+    const modernView = categoryEditorMode === "modern";
+    document.getElementById("categoryLaunchers").hidden = modernView;
+    document.getElementById("modernCategoryEditor").hidden = !modernView;
+    document.getElementById("categoryViewToggle").textContent = modernView
+        ? "Switch to regular view"
+        : "Switch to visual bars";
+    document.getElementById("addAvoidingPriority").hidden = modernView;
+}
+
 function openCategoryDialog(type)
 {
     editingCategoryType = type;
@@ -609,9 +1227,10 @@ function openCategoryDialog(type)
         min: String(category.min),
         max: String(category.max)
     }));
+    selectedCategoryId = categoryDraft[0]?.id || null;
     document.getElementById("categoryDialogTitle").textContent =
         type === "patch" ? "Patch Categories" : "Interposer Categories";
-    document.getElementById("categoryError").textContent = "";
+    document.getElementById("numericCategoryError").textContent = "";
     renderCategoryDraft();
     document.getElementById("categoryDialog").showModal();
 }
@@ -630,7 +1249,7 @@ function saveCategoryDraft()
         if(!Number.isFinite(min) || !Number.isFinite(max) ||
            min < -255 || min > 255 || max < -255 || max > 255 || min >= max)
         {
-            document.getElementById("categoryError").textContent =
+            document.getElementById("numericCategoryError").textContent =
                 category.id + " needs Min < Max, with both values from -255 to 255.";
             return;
         }
@@ -642,7 +1261,7 @@ function saveCategoryDraft()
     {
         if(sorted[index].min < sorted[index - 1].max)
         {
-            document.getElementById("categoryError").textContent =
+            document.getElementById("numericCategoryError").textContent =
                 sorted[index].id + " overlaps " + sorted[index - 1].id + ".";
             return;
         }
@@ -652,9 +1271,72 @@ function saveCategoryDraft()
     const property = editingCategoryType === "patch"
         ? "patchCategories"
         : "interposerCategories";
-    const previousIds = new Set(selective[property].map((category) => category.id));
     selective[property] = normalized;
+    reconcileCategoryPriorities();
+    document.getElementById("categoryDialog").close();
+    renderAvoidingPriorities();
+}
 
+function persistModernCategories()
+{
+    const normalizedByType = {};
+    for(const type of ["patch", "interposer"])
+    {
+        const normalized = [];
+        for(const category of categoryDraftByType[type])
+        {
+            const min = category.min == null || String(category.min).trim() === ""
+                ? -255
+                : Number(category.min);
+            const max = category.max == null || String(category.max).trim() === ""
+                ? 255
+                : Number(category.max);
+            if(!Number.isFinite(min) || !Number.isFinite(max) ||
+               min < -255 || min > 255 || max < -255 || max > 255 || min >= max)
+            {
+                document.getElementById("categoryError").textContent =
+                    category.id + " needs Min < Max, with both values from -255 to 255.";
+                document.getElementById(type + "RangeSelectionStatus").textContent =
+                    "Fix " + category.id + "'s range before saving.";
+                return false;
+            }
+            normalized.push({ id: category.id, min, max });
+        }
+
+        const sorted = [...normalized].sort((a, b) => a.min - b.min);
+        let previousMax = -Infinity;
+        let previousId = null;
+        for(const category of sorted)
+        {
+            if(category.min < previousMax)
+            {
+                document.getElementById("categoryError").textContent =
+                    category.id + " overlaps " + previousId + ".";
+                document.getElementById(type + "RangeSelectionStatus").textContent =
+                    "Resolve the overlap before saving.";
+                return false;
+            }
+            if(category.max > previousMax)
+            {
+                previousMax = category.max;
+                previousId = category.id;
+            }
+        }
+        normalizedByType[type] = normalized;
+    }
+
+    const selective = product.selectivePlacement;
+    selective.patchCategories = normalizedByType.patch;
+    selective.interposerCategories = normalizedByType.interposer;
+    reconcileCategoryPriorities();
+    document.getElementById("categoryError").textContent = "";
+    renderAvoidingPriorities();
+    return true;
+}
+
+function reconcileCategoryPriorities()
+{
+    const selective = product.selectivePlacement;
     const validPatchIds = new Set(selective.patchCategories.map((category) => category.id));
     const validInterposerIds = new Set(selective.interposerCategories.map((category) => category.id));
     selective.avoidingPriorities = selective.avoidingPriorities.filter((priority) =>
@@ -680,17 +1362,6 @@ function saveCategoryDraft()
         seenPairs.add(key);
         return true;
     });
-
-    for(const category of normalized)
-    {
-        if(!previousIds.has(category.id))
-        {
-            addPriorityForCategory(editingCategoryType, category.id);
-        }
-    }
-
-    document.getElementById("categoryDialog").close();
-    renderAvoidingPriorities();
 }
 
 function renderPanels()
@@ -1076,6 +1747,8 @@ document.getElementById("matrixTraySerpentine").addEventListener("change", (even
 document.getElementById("selectivePlacementButton").addEventListener("click", () =>
 {
     ensureSelectivePlacement();
+    beginCategoryDraft();
+    renderCategoryView();
     renderPanels();
     document.getElementById("selectivePlacementDialog").showModal();
 });
@@ -1105,12 +1778,25 @@ document.getElementById("editInterposerCategories").addEventListener("click", ()
 
 document.getElementById("addCategory").addEventListener("click", () =>
 {
-    categoryDraft.push({
+    const category = {
         id: nextCategoryId(editingCategoryType, categoryDraft),
         min: "",
         max: ""
-    });
+    };
+    categoryDraft.push(category);
+    selectedCategoryId = category.id;
+    document.getElementById("numericCategoryError").textContent = "";
     renderCategoryDraft();
+});
+
+document.getElementById("categoryViewToggle").addEventListener("click", () =>
+{
+    categoryEditorMode = categoryEditorMode === "modern" ? "regular" : "modern";
+    if(categoryEditorMode === "modern")
+    {
+        beginCategoryDraft();
+    }
+    renderCategoryView();
 });
 
 document.getElementById("saveCategories").addEventListener("click", saveCategoryDraft);
