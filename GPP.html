@@ -520,6 +520,70 @@ button.tray-ready{
 
 #productEditorDialog .category-view-toggle{margin-left:auto;}
 #productEditorDialog .visual-category-editor{min-width:0;}
+#productEditorDialog .visual-priority-list{
+    display:grid;
+    gap:8px;
+    margin:10px 0;
+}
+#productEditorDialog .visual-priority-list[hidden],
+#productEditorDialog #avoidingPrioritiesTableWrap[hidden]{
+    display:none;
+}
+#productEditorDialog .visual-priority-card{
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:8px;
+    padding:8px;
+    border:1px solid #454d58;
+    border-radius:5px;
+}
+#productEditorDialog .visual-priority-id{
+    flex:0 0 36px;
+    width:36px;
+    color:#f0c76a;
+    font-weight:700;
+}
+#productEditorDialog .visual-priority-category{
+    box-sizing:border-box;
+    flex:0 0 180px;
+    width:180px;
+    overflow:hidden;
+    padding:6px 9px;
+    border:1px solid rgba(0,0,0,.25);
+    border-radius:5px;
+    color:#111820;
+    font-size:12px;
+    font-weight:700;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+}
+#productEditorDialog button.visual-priority-category{
+    margin:0;
+    cursor:pointer;
+}
+#productEditorDialog .visual-priority-uncategorized{
+    box-sizing:border-box;
+    flex:0 0 180px;
+    width:180px;
+    padding:6px 9px;
+    border-radius:5px;
+    background:#414853;
+    color:#eef1f5;
+    font-size:12px;
+}
+#productEditorDialog .visual-priority-connector{
+    flex:0 0 44px;
+    width:44px;
+    color:#f29e9e;
+    font-size:12px;
+    font-weight:600;
+    text-align:center;
+}
+#productEditorDialog .visual-priority-card > .icon-button{margin-left:auto;}
+#productEditorDialog .visual-priority-card.priority-highlight{
+    animation:avoiding-priority-highlight 2.6s ease-out;
+}
 #productEditorDialog .range-axis{
     position:relative;
     height:24px;
@@ -824,7 +888,7 @@ button.tray-ready{
                 </div>
                 <section id="modernCategoryEditor" class="modern-category-editor" hidden>
                     <p class="dialog-note">Each bar spans -255 to 255. Drag an empty part to create the next category, or click two points. Drag a segment's edge to resize it, its center to move it, or right-click a segment (or select it and press Delete) to remove it. Changes save automatically.</p>
-                    <p class="dialog-note">Click one Patch and one Interposer category to add an Avoiding Priority. The latest clicked category in each bar is paired; select both again after each new priority.</p>
+                    <p class="dialog-note">Click one Patch and one Interposer category to add an Avoiding Priority. The latest clicked category in each bar is used; select both again after each new priority.</p>
                     <div class="category-range-section">
                         <h4>Patch categories</h4>
                         <div id="patchVisualCategoryRows"></div>
@@ -835,13 +899,14 @@ button.tray-ready{
                         <div id="interposerVisualCategoryRows"></div>
                         <p id="interposerRangeSelectionStatus" class="dialog-note range-selection-status" role="status" aria-live="polite"></p>
                     </div>
-                    <p class="dialog-note">Ranges include Min and exclude Max: [Min, Max). Adjacent ranges may share a boundary.</p>
+                    <p class="dialog-note">Ranges use [Min, Max): Min is included and Max is excluded. For example, [-220, 160) includes -220 but not 160. Adjacent ranges may share a boundary.</p>
                     <p id="categoryError" class="dialog-error" role="status" aria-live="polite"></p>
                 </section>
             </section>
             <section class="selective-section">
                 <h3>Avoiding Priorities</h3>
-                <div class="table-wrap">
+                <div id="visualAvoidingPriorityCards" class="visual-priority-list" hidden></div>
+                <div id="avoidingPrioritiesTableWrap" class="table-wrap">
                     <table class="config-table">
                         <thead><tr><th>Avoiding Priority</th><th>Patch Category</th><th>Interposer Category</th><th></th></tr></thead>
                         <tbody id="avoidingPriorityRows"></tbody>
@@ -869,7 +934,7 @@ button.tray-ready{
                 </table>
             </div>
             <button id="addCategory" type="button">Add Category</button>
-            <p class="dialog-note">Values are from -255 to 255. Ranges include Min and exclude Max: [Min, Max). Empty endpoints use -255 or 255. Adjacent ranges may share a boundary.</p>
+            <p class="dialog-note">Values are from -255 to 255. Ranges use [Min, Max): Min is included and Max is excluded. For example, [-220, 160) includes -220 but not 160. Empty endpoints use -255 or 255. Adjacent ranges may share a boundary.</p>
             <p id="numericCategoryError" class="dialog-error" role="status" aria-live="polite"></p>
         </div>
         <div class="dialog-footer">

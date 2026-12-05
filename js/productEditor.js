@@ -463,7 +463,9 @@ function priorityPairExists(patchCategory, interposerCategory, exceptId)
 
 function highlightAvoidingPriority(priorityId)
 {
-    const body = document.getElementById("avoidingPriorityRows");
+    const body = document.getElementById(categoryEditorMode === "modern"
+        ? "visualAvoidingPriorityCards"
+        : "avoidingPriorityRows");
     const row = Array.from(body.children).find((item) =>
         item.dataset.priorityId === priorityId
     );
@@ -475,6 +477,26 @@ function highlightAvoidingPriority(priorityId)
     void row.offsetWidth;
     row.classList.add("priority-highlight");
     row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function focusPriorityCategory(type, categoryId, priorityId)
+{
+    if(!categoryDraftByType ||
+       !categoryDraftByType[type].some((category) => category.id === categoryId))
+    {
+        return;
+    }
+    selectedCategoryIds[type] = categoryId;
+    renderModernCategoryDraft(type);
+    const rows = document.getElementById(type + "VisualCategoryRows");
+    const track = rows.querySelector(".range-track");
+    if(track)
+    {
+        track.focus({ preventScroll: true });
+        track.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    document.getElementById(type + "RangeSelectionStatus").textContent =
+        categoryId + " selected from " + priorityId + ".";
 }
 
 function addAutomaticPriority(patchCategory, interposerCategory)
@@ -608,6 +630,92 @@ function renderAvoidingPriorities()
         removeCell.appendChild(removeButton);
         row.appendChild(removeCell);
         body.appendChild(row);
+    }
+    renderVisualAvoidingPriorities();
+}
+
+function renderVisualAvoidingPriorities()
+{
+    const container = document.getElementById("visualAvoidingPriorityCards");
+    container.replaceChildren();
+    const priorities = product.selectivePlacement.avoidingPriorities;
+    if(!priorities.length)
+    {
+        const emptyMessage = document.createElement("p");
+        emptyMessage.className = "dialog-note";
+        emptyMessage.textContent =
+            "No Avoiding Priorities yet. Click one category on each bar to create an Avoiding Priority, or click one category twice to create one with the other side Uncategorized.";
+        container.appendChild(emptyMessage);
+        return;
+    }
+
+    for(const priority of priorities)
+    {
+        const card = document.createElement("div");
+        card.className = "visual-priority-card";
+        card.dataset.priorityId = priority.id;
+
+        const id = document.createElement("span");
+        id.className = "visual-priority-id";
+        id.textContent = priority.id;
+        card.appendChild(id);
+
+        for(const [index, selection] of [
+            { type: "patch", categoryId: priority.patchCategory },
+            { type: "interposer", categoryId: priority.interposerCategory }
+        ].entries())
+        {
+            if(index > 0)
+            {
+                const connector = document.createElement("span");
+                connector.className = "visual-priority-connector";
+                connector.textContent = "avoids";
+                connector.setAttribute("aria-hidden", "true");
+                card.appendChild(connector);
+            }
+
+            const category = categoryCollection(selection.type).find((item) =>
+                item.id === selection.categoryId
+            );
+            if(!category)
+            {
+                const uncategorized = document.createElement("span");
+                uncategorized.className = "visual-priority-uncategorized";
+                uncategorized.textContent = "Uncategorized";
+                card.appendChild(uncategorized);
+                continue;
+            }
+
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "visual-priority-category";
+            chip.textContent = categoryLabel(category);
+            chip.style.backgroundColor = categoryColor(category.id);
+            chip.title = "Highlight " + selection.type + " category " + category.id + " on its bar";
+            chip.setAttribute("aria-label",
+                priority.id + ": highlight " + selection.type + " " + categoryLabel(category));
+            chip.addEventListener("click", () =>
+            {
+                focusPriorityCategory(selection.type, category.id, priority.id);
+            });
+            card.appendChild(chip);
+        }
+
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "icon-button";
+        removeButton.textContent = "Remove";
+        removeButton.setAttribute("aria-label", "Remove " + priority.id);
+        removeButton.addEventListener("click", () =>
+        {
+            product.selectivePlacement.avoidingPriorities =
+                product.selectivePlacement.avoidingPriorities.filter((item) =>
+                    item.id !== priority.id
+                );
+            renderAvoidingPriorities();
+        });
+        card.appendChild(removeButton);
+        container.appendChild(card);
     }
 }
 
@@ -1217,6 +1325,8 @@ function renderCategoryView()
         ? "Switch to regular view"
         : "Switch to visual bars";
     document.getElementById("addAvoidingPriority").hidden = modernView;
+    document.getElementById("visualAvoidingPriorityCards").hidden = !modernView;
+    document.getElementById("avoidingPrioritiesTableWrap").hidden = modernView;
 }
 
 function openCategoryDialog(type)
