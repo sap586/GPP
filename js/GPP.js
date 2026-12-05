@@ -173,7 +173,8 @@ const BOARD_CENTER_X = 0;
 const BOARD_EXIT_X = 40;
 const BOARD_CONVEYOR_SPEED = 75;
 let boardTransferSpeed = BOARD_CONVEYOR_SPEED;
-let productionSpeedPercent = 100;
+let beamMovementSpeedPercent = 100;
+let pickPlaceSpeedPercent = 100;
 const BOARD_LIFT_SPEED = 5;
 const BOARD_BOTTOM_LOCAL_Y = 1;
 const LIFT_PLATFORM_DOWN_Y = 0;
@@ -1129,6 +1130,35 @@ let productionStartBoardCount = 0;
 let selectiveProductionPlacementCount = 0;
 let selectiveProductionRun = null;
 let activeBoardPlacementCount = placements.length;
+let productLoadedAt = null;
+let lastDisplayedElapsedSecond = -1;
+
+function updateTotalTime()
+{
+    if(productLoadedAt === null)
+    {
+        return;
+    }
+    const elapsedSecond = Math.floor((performance.now() - productLoadedAt) / 1000);
+    if(elapsedSecond === lastDisplayedElapsedSecond)
+    {
+        return;
+    }
+    lastDisplayedElapsedSecond = elapsedSecond;
+    const minutes = Math.floor(elapsedSecond / 60);
+    const seconds = elapsedSecond % 60;
+    document.getElementById("totalTime").textContent =
+        "Total time: " +
+        String(minutes).padStart(2, "0") + ":" +
+        String(seconds).padStart(2, "0");
+}
+
+function resetTotalTime()
+{
+    productLoadedAt = performance.now();
+    lastDisplayedElapsedSecond = -1;
+    updateTotalTime();
+}
 
 function getCurrentBoardPlacementCount()
 {
@@ -1574,6 +1604,7 @@ window.applyProductToMachine = (product, requestedSelectiveCount) =>
     productionStartBoardCount = 0;
     document.getElementById("boardCount").textContent =
         "Boards completed: " + completedBoardCount;
+    resetTotalTime();
     activeBoardPlacementCount = placements.length;
     placementIndex = 0;
     matrixTrayPocketIndex = 0;
@@ -1761,21 +1792,36 @@ productionBoardLimitInput.addEventListener("change", () =>
     applyProductionBoardLimit(productionBoardLimitInput);
 });
 
-const productionSpeedInput = document.getElementById("productionSpeed");
-const productionSpeedValue = document.getElementById("productionSpeedValue");
-productionSpeedInput.addEventListener("input", () =>
+const beamMovementSpeedInput = document.getElementById("beamMovementSpeed");
+beamMovementSpeedInput.addEventListener("input", () =>
 {
-    productionSpeedPercent = Number(productionSpeedInput.value);
-    productionSpeedValue.value = productionSpeedPercent + "%";
+    beamMovementSpeedPercent = Number(beamMovementSpeedInput.value);
+});
+
+const pickPlaceSpeedInput = document.getElementById("pickPlaceSpeed");
+pickPlaceSpeedInput.addEventListener("input", () =>
+{
+    pickPlaceSpeedPercent = Number(pickPlaceSpeedInput.value);
 });
 
 const boardTransferSpeedInput = document.getElementById("boardTransferSpeed");
-const boardTransferSpeedValue = document.getElementById("boardTransferSpeedValue");
 boardTransferSpeedInput.addEventListener("input", () =>
 {
     const speedPercent = Number(boardTransferSpeedInput.value);
     boardTransferSpeed = BOARD_CONVEYOR_SPEED * speedPercent / 100;
-    boardTransferSpeedValue.value = speedPercent + "%";
+});
+
+document.getElementById("maxSpeedButton").addEventListener("click", () =>
+{
+    for(const input of [
+        beamMovementSpeedInput,
+        pickPlaceSpeedInput,
+        boardTransferSpeedInput
+    ])
+    {
+        input.value = input.max;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
 });
 
 window.stopMachine = () =>
@@ -1837,8 +1883,10 @@ window.setProductionView = () =>
 
 function machineCycle(deltaTime)
 {
-    const adjustment =
-        1 - Math.pow(0.9, deltaTime * 60 * productionSpeedPercent / 100);
+    const beamAdjustment =
+        1 - Math.pow(0.9, deltaTime * 60 * beamMovementSpeedPercent / 100);
+    const pickPlaceAdjustment =
+        1 - Math.pow(0.9, deltaTime * 60 * pickPlaceSpeedPercent / 100);
 
     // stop if all placements are done
     if(placementIndex >= activeBoardPlacementCount) {
@@ -1907,10 +1955,10 @@ function machineCycle(deltaTime)
     if(state === "moveToPick")
     {
         gantry.position.x +=
-            (pick.x - gantry.position.x) * adjustment;
+            (pick.x - gantry.position.x) * beamAdjustment;
 
         gantry.position.z +=
-            (pick.z - gantry.position.z) * adjustment;
+            (pick.z - gantry.position.z) * beamAdjustment;
 
         if(
             Math.abs(gantry.position.x - pick.x) < 0.2 &&
@@ -1928,7 +1976,7 @@ function machineCycle(deltaTime)
     else if(state === "pick")
     {
         nozzle.scale.y +=
-            (2 - nozzle.scale.y) * adjustment;
+            (2 - nozzle.scale.y) * pickPlaceAdjustment;
 
         if(nozzle.scale.y > 1.95)
         {
@@ -1954,13 +2002,13 @@ function machineCycle(deltaTime)
     else if(state === "moveToPlace")
     {
         nozzle.scale.y +=
-            (1 - nozzle.scale.y) * adjustment;
+            (1 - nozzle.scale.y) * pickPlaceAdjustment;
 
         gantry.position.x +=
-            (placeX - gantry.position.x) * adjustment;
+            (placeX - gantry.position.x) * beamAdjustment;
 
         gantry.position.z +=
-            (placeZ - gantry.position.z) * adjustment;
+            (placeZ - gantry.position.z) * beamAdjustment;
 
         if(
             Math.abs(gantry.position.x - placeX) < 0.2 &&
@@ -1978,7 +2026,7 @@ function machineCycle(deltaTime)
     else if(state === "place")
     {
         nozzle.scale.y +=
-            (2 - nozzle.scale.y) * adjustment;
+            (2 - nozzle.scale.y) * pickPlaceAdjustment;
 
         if(nozzle.scale.y > 1.95)
         {
@@ -2404,6 +2452,7 @@ function animate()
         0.05
     );
 
+    updateTotalTime();
     updateRailAdjustment(deltaTime);
     updateBoardTransport(deltaTime);
 

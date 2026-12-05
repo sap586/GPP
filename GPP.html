@@ -55,9 +55,18 @@ button.tray-ready{
 
 #boardProgress{
     display:flex;
-    align-items:center;
+    align-items:flex-start;
     gap:14px;
     margin-bottom:18px;
+}
+
+.board-stats{
+    display:grid;
+    gap:4px;
+}
+
+#totalTime{
+    font-size:14px;
 }
 
 #productionBoardLimit{
@@ -100,7 +109,58 @@ button.tray-ready{
     grid-column:1 / -1;
     width:100%;
     margin:0;
-    accent-color:#2f6fed;
+}
+
+.speed-control input[type="range"]{
+    appearance:none;
+    height:18px;
+    background:transparent;
+    cursor:pointer;
+}
+
+.speed-control input[type="range"]::-webkit-slider-runnable-track{
+    height:6px;
+    border-radius:4px;
+    background:linear-gradient(to right,#24a35a,#d5c935,#dc3c3c);
+}
+
+.speed-control input[type="range"]::-moz-range-track{
+    height:6px;
+    border-radius:4px;
+    background:linear-gradient(to right,#24a35a,#d5c935,#dc3c3c);
+}
+
+.speed-control input[type="range"]::-webkit-slider-thumb{
+    appearance:none;
+    width:14px;
+    height:14px;
+    margin-top:-4px;
+    border:2px solid #f2f4f7;
+    border-radius:50%;
+    background:#343a43;
+}
+
+.speed-control input[type="range"]::-moz-range-thumb{
+    width:10px;
+    height:10px;
+    border:2px solid #f2f4f7;
+    border-radius:50%;
+    background:#343a43;
+}
+
+.speed-scale{
+    display:flex;
+    justify-content:space-between;
+    gap:12px;
+    font-size:11px;
+}
+
+.speed-scale .slow{
+    color:#58d17b;
+}
+
+.speed-scale .fast{
+    color:#ff6666;
 }
 
 #selectiveProductionReport{
@@ -517,7 +577,10 @@ button.tray-ready{
     <br><br>
 
     <div id="boardProgress">
-        <div id="boardCount" aria-live="polite">Boards completed: 0</div>
+        <div class="board-stats">
+            <div id="boardCount" aria-live="polite">Boards completed: 0</div>
+            <div id="totalTime" aria-live="off">Total time: 00:00</div>
+        </div>
         <input
             id="productionBoardLimit"
             type="number"
@@ -544,14 +607,22 @@ button.tray-ready{
     </div>
 
     <div id="speedControls">
-        <label class="speed-control" for="productionSpeed">
-            <span>Production speed</span>
-            <output id="productionSpeedValue" for="productionSpeed">100%</output>
-            <input id="productionSpeed" type="range" min="25" max="200" step="25" value="100">
+        <button id="maxSpeedButton" type="button">
+            Max speed
+        </button>
+        <label class="speed-control" for="beamMovementSpeed">
+            <span>Beam movement</span>
+            <span class="speed-scale"><span class="slow">Slow</span><span class="fast">Fast</span></span>
+            <input id="beamMovementSpeed" type="range" min="25" max="1000" step="25" value="100">
+        </label>
+        <label class="speed-control" for="pickPlaceSpeed">
+            <span>Pick/place movement</span>
+            <span class="speed-scale"><span class="slow">Slow</span><span class="fast">Fast</span></span>
+            <input id="pickPlaceSpeed" type="range" min="25" max="200" step="25" value="100">
         </label>
         <label class="speed-control" for="boardTransferSpeed">
             <span>Board transfer speed</span>
-            <output id="boardTransferSpeedValue" for="boardTransferSpeed">100%</output>
+            <span class="speed-scale"><span class="slow">Slow</span><span class="fast">Fast</span></span>
             <input id="boardTransferSpeed" type="range" min="25" max="200" step="25" value="100">
         </label>
     </div>
