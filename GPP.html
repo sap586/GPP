@@ -53,6 +53,53 @@ button.tray-ready{
     box-shadow:0 0 0 2px #ffd45c;
 }
 
+#viewControls{
+    position:fixed;
+    left:12px;
+    bottom:12px;
+    z-index:120;
+    display:flex;
+    align-items:center;
+    gap:6px;
+}
+
+#viewControls button{
+    display:grid;
+    width:48px;
+    height:48px;
+    place-items:center;
+    margin:0;
+    padding:2px;
+    border:0;
+    border-radius:12px;
+    background:transparent;
+    color:#f3f6fb;
+    filter:drop-shadow(0 2px 5px rgba(0,0,0,.8));
+    transition:color .18s ease, transform .18s ease, filter .18s ease;
+}
+
+#viewControls button:hover{
+    background:transparent;
+    color:#75c8ff;
+    filter:drop-shadow(0 0 7px rgba(70,174,255,.55));
+    transform:translateY(-2px);
+}
+
+#viewControls button:focus-visible{
+    outline:2px solid #75c8ff;
+    outline-offset:2px;
+}
+
+#viewControls button:active{
+    transform:scale(.94);
+}
+
+#viewControls svg{
+    display:block;
+    width:44px;
+    height:44px;
+}
+
 #boardProgress{
     display:flex;
     align-items:flex-start;
@@ -935,14 +982,6 @@ button.tray-ready{
         >
     </div>
 
-    <button onclick="setTopView()">
-        Top View
-    </button>
-
-    <button onclick="setProductionView()">
-        Production
-    </button>
-
     <div id="cameraInfo" style="margin-top:10px;">
         pos : (0.00, 70.00, 0.01)<br>
         rot : (0.00, 0.00, 0.00)
@@ -969,6 +1008,35 @@ button.tray-ready{
         </label>
     </div>
 
+</div>
+
+<div id="viewControls" aria-label="Camera views">
+    <button type="button" onclick="setTopView()" aria-label="Top view" title="Top view">
+        <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <g stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M24 3c11 0 20 9 21 19" stroke-dasharray="1 4"/>
+                <path d="M45 26c-1 11-10 19-21 19" stroke-dasharray="1 4"/>
+                <path d="M24 45C13 45 4 37 3 26" stroke-dasharray="1 4"/>
+                <path d="M3 22C4 12 13 3 24 3" stroke-dasharray="1 4"/>
+                <path d="M24 7v15m-4-5 4 5 4-5"/>
+                <path d="M41 24H26m5-4-5 4 5 4"/>
+                <path d="M24 41V26m-4 5 4-5 4 5"/>
+                <path d="M7 24h15m-5-4 5 4-5 4"/>
+            </g>
+        </svg>
+    </button>
+    <button type="button" onclick="setProductionView()" aria-label="Production view" title="Production view">
+        <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <g stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 5h25L29 18H4L17 5Z"/>
+                <path d="M4 18v25h25V18"/>
+                <path d="M29 43l13-13V5"/>
+                <path d="M17 5 4 18m0 25 13-13" stroke-dasharray="1 4"/>
+                <path d="M17 30h25" stroke-dasharray="1 4"/>
+                <path d="M17 30V5" stroke-dasharray="1 4"/>
+            </g>
+        </svg>
+    </button>
 </div>
 
 <dialog id="productEditorDialog" aria-labelledby="productEditorTitle">
