@@ -80,6 +80,15 @@ button.tray-ready{
     font:300 15px Arial,sans-serif;
 }
 
+#lotInventoryStatus{
+    display:grid;
+    gap:2px;
+    margin:3px 0 12px;
+    color:#d5dbe4;
+    font-size:12px;
+    line-height:1.35;
+}
+
 #productionBoardLimit::placeholder{
     color:#b8bdc6;
     opacity:1;
@@ -337,6 +346,8 @@ button.tray-ready{
 
 #productEditorDialog aside.left{border-right:1px solid #383d46;}
 #productEditorDialog aside.right{border-left:1px solid #383d46;}
+#productEditorDialog aside.left{display:flex;flex-direction:column;overflow:hidden;}
+#productEditorDialog .left-scroll-content{flex:1;min-height:0;overflow:auto;}
 
 #productEditorDialog h2{
     margin:0 0 12px;
@@ -353,6 +364,14 @@ button.tray-ready{
 
 #productEditorDialog .tool-list{display:grid;gap:7px;}
 #productEditorDialog .tool-list button{text-align:left;}
+#productEditorDialog .tool-button-row{display:grid;grid-template-columns:1fr;gap:7px;}
+#productEditorDialog .tool-button-row button{width:100%;text-align:left;}
+#productEditorDialog aside.left > .tool-button-row{
+    flex:none;
+    margin-top:0;
+    padding-top:10px;
+    border-top:1px solid #383d46;
+}
 #productEditorDialog .matrix-tray-controls{margin-top:12px;}
 
 #productEditorDialog .check-field{
@@ -420,6 +439,67 @@ button.tray-ready{
 #productEditorDialog .field input,
 #productEditorDialog .field select{font-size:13px;}
 
+#productEditorDialog .component-size-layout{
+    display:grid;
+    grid-template-columns:72px minmax(0,1fr);
+    align-items:center;
+    gap:6px;
+}
+
+#productEditorDialog .component-size-diagram{
+    width:72px;
+    height:88px;
+    overflow:visible;
+}
+
+#productEditorDialog .component-size-diagram .cube-face{
+    fill:#244d48;
+    stroke:#78cdb5;
+    stroke-width:1.5;
+}
+
+#productEditorDialog .component-size-diagram .dimension-line{
+    fill:none;
+    stroke:#e7bd63;
+    stroke-width:1.5;
+    marker-start:url(#componentDimensionArrow);
+    marker-end:url(#componentDimensionArrow);
+}
+
+#productEditorDialog .component-size-diagram .dimension-label{
+    fill:#e7bd63;
+    font:700 10px Arial,sans-serif;
+    text-anchor:middle;
+    cursor:pointer;
+}
+
+#productEditorDialog .component-size-diagram .dimension-label:focus{
+    outline:none;
+    fill:#fff;
+}
+
+#productEditorDialog .component-dimension-fields .field{
+    margin:0 0 5px;
+}
+
+#productEditorDialog .component-dimension-fields .field label{
+    margin-bottom:2px;
+    font-size:10px;
+}
+
+#productEditorDialog .component-dimension-fields .field input{
+    padding:4px 5px;
+    font-size:12px;
+}
+
+#productEditorDialog .component-size-hint{
+    grid-column:1/-1;
+    margin:4px 0 0;
+    color:#aab2bd;
+    font-size:10px;
+    line-height:1.3;
+}
+
 #productEditorDialog .coordinates{
     display:grid;
     grid-template-columns:1fr 1fr;
@@ -461,6 +541,88 @@ button.tray-ready{
     justify-content:flex-end;
     border-top:1px solid #383d46;
     border-bottom:0;
+}
+
+#lotManagerDialog{
+    width:min(560px, calc(100vw - 28px));
+    max-height:min(86vh, 760px);
+    padding:0;
+    border:1px solid #4d5664;
+    border-radius:7px;
+    background:#202329;
+    color:#eef1f5;
+    color-scheme:dark;
+    font-family:Arial,sans-serif;
+    box-shadow:0 18px 60px rgba(0,0,0,.55);
+}
+
+#lotManagerDialog::backdrop{background:rgba(0,0,0,.68);}
+#lotManagerDialog *{box-sizing:border-box;}
+#lotManagerDialog button,
+#lotManagerDialog input{font:inherit;}
+
+#lotManagerDialog button,
+#lotManagerDialog .file-button{
+    border:1px solid #4d5664;
+    border-radius:5px;
+    padding:8px 11px;
+    color:#eef1f5;
+    background:#303641;
+    cursor:pointer;
+}
+
+#lotManagerDialog button:hover,
+#lotManagerDialog .file-button:hover{background:#3c4654;}
+#lotManagerDialog button.primary{background:#176f55;border-color:#2eae83;}
+
+#lotManagerDialog input{
+    min-width:0;
+    width:100%;
+    border:1px solid #454d58;
+    border-radius:4px;
+    padding:7px;
+    background:#202329;
+    color:#eef1f5;
+}
+
+#lotManagerDialog .dialog-header,
+#lotManagerDialog .dialog-footer{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:13px 16px;
+    border-bottom:1px solid #383d46;
+}
+
+#lotManagerDialog .dialog-header h2{margin:0;font-size:14px;}
+#lotManagerDialog .dialog-body{max-height:calc(86vh - 118px);overflow:auto;padding:16px;}
+#lotManagerDialog .dialog-footer{
+    justify-content:flex-end;
+    border-top:1px solid #383d46;
+    border-bottom:0;
+}
+
+#lotManagerDialog .coordinates{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+#lotManagerDialog .field{margin:0 0 11px;}
+#lotManagerDialog .field label{
+    display:block;
+    margin-bottom:5px;
+    color:#b7c0cc;
+    font-size:12px;
+}
+#lotManagerDialog .dialog-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;}
+#lotManagerDialog .dialog-note,
+#lotManagerDialog .dialog-error{margin:10px 0;font-size:12px;line-height:1.5;}
+#lotManagerDialog .dialog-note{color:#aab2bd;}
+#lotManagerDialog .dialog-error{min-height:18px;color:#ff9a9a;}
+#lotManagerDialog .file-button input{display:none;}
+
+#productEditorDialog .dialog-actions{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    margin:10px 0;
 }
 
 #productEditorDialog .selective-options{
@@ -718,6 +880,13 @@ button.tray-ready{
     <button onclick="loadProduct()">
         Load Product
     </button>
+    <button id="loadLotsMainButton" type="button">
+        Load Lots
+    </button>
+    <div id="lotInventoryStatus" aria-live="polite">
+        <span id="remainingPatches">Unprocessed patches: 0</span>
+        <span id="remainingInterposers">Unprocessed interposers: 0</span>
+    </div>
 
     <br><br>
 
@@ -815,38 +984,42 @@ button.tray-ready{
     </header>
     <main>
         <aside class="left">
-            <h2>Design tools</h2>
-            <div class="tool-list">
-                <button type="button" data-tool="select" class="active">Select / Move</button>
-                <button type="button" data-tool="board">Draw / Replace Board</button>
-                <button type="button" data-tool="circuit">Draw Circuit</button>
-                <button type="button" data-tool="placement">Add Placement</button>
+            <div class="left-scroll-content">
+                <h2>Design tools</h2>
+                <div class="tool-list">
+                    <button type="button" data-tool="select" class="active">Select / Move</button>
+                    <button type="button" data-tool="board">Draw / Replace Board</button>
+                    <button type="button" data-tool="circuit">Draw Circuit</button>
+                    <button type="button" data-tool="placement">Add Placement</button>
+                </div>
+                <div class="matrix-tray-controls">
+                    <label class="check-field"><input id="matrixTrayEnabled" type="checkbox"> Matrix tray feeder</label>
+                    <div id="matrixTrayOptions" class="matrix-tray-options" hidden>
+                        <div class="coordinates">
+                            <div class="field"><label for="matrixTrayRows">Rows</label><input id="matrixTrayRows" type="number" min="1" max="50" step="1" value="5"></div>
+                            <div class="field"><label for="matrixTrayColumns">Columns</label><input id="matrixTrayColumns" type="number" min="1" max="50" step="1" value="5"></div>
+                        </div>
+                        <div class="field">
+                            <label for="matrixTrayCorner">Start picking from</label>
+                            <select id="matrixTrayCorner">
+                                <option value="top-left">Top-left</option>
+                                <option value="top-right">Top-right</option>
+                                <option value="bottom-left">Bottom-left</option>
+                                <option value="bottom-right">Bottom-right</option>
+                            </select>
+                        </div>
+                        <label class="check-field"><input id="matrixTraySerpentine" type="checkbox" checked> Serpentine pick</label>
+                    </div>
+                </div>
+                <div class="host-picker">
+                    <label for="placementHost">Place on</label>
+                    <select id="placementHost"></select>
+                </div>
+                <p class="hint">Drag to draw the board or a circuit. Click the board to add a placement. In Select mode, drag circuits and placements to move them; select an item to edit its exact dimensions and coordinates.</p>
+            </div>
+            <div class="tool-button-row">
                 <button id="selectivePlacementButton" type="button">Selective Placement</button>
             </div>
-            <div class="matrix-tray-controls">
-                <label class="check-field"><input id="matrixTrayEnabled" type="checkbox"> Matrix tray feeder</label>
-                <div id="matrixTrayOptions" class="matrix-tray-options" hidden>
-                    <div class="coordinates">
-                        <div class="field"><label for="matrixTrayRows">Rows</label><input id="matrixTrayRows" type="number" min="1" max="50" step="1" value="5"></div>
-                        <div class="field"><label for="matrixTrayColumns">Columns</label><input id="matrixTrayColumns" type="number" min="1" max="50" step="1" value="5"></div>
-                    </div>
-                    <div class="field">
-                        <label for="matrixTrayCorner">Start picking from</label>
-                        <select id="matrixTrayCorner">
-                            <option value="top-left">Top-left</option>
-                            <option value="top-right">Top-right</option>
-                            <option value="bottom-left">Bottom-left</option>
-                            <option value="bottom-right">Bottom-right</option>
-                        </select>
-                    </div>
-                    <label class="check-field"><input id="matrixTraySerpentine" type="checkbox" checked> Serpentine pick</label>
-                </div>
-            </div>
-            <div class="host-picker">
-                <label for="placementHost">Place on</label>
-                <select id="placementHost"></select>
-            </div>
-            <p class="hint">Drag to draw the board or a circuit. Click the board to add a placement. In Select mode, drag circuits and placements to move them; select an item to edit its exact dimensions and coordinates.</p>
         </aside>
         <section class="canvas-wrap" aria-label="Board design canvas">
             <canvas id="designCanvas" aria-label="Product board design"></canvas>
@@ -944,11 +1117,11 @@ button.tray-ready{
     </dialog>
     <dialog id="selectiveProductionCountDialog" aria-labelledby="selectiveProductionCountTitle">
         <div class="dialog-header">
-            <h2 id="selectiveProductionCountTitle">Selective Production Quantity</h2>
+            <h2 id="selectiveProductionCountTitle">Production Quantity</h2>
         </div>
         <div class="dialog-body">
             <div class="field">
-                <label for="selectiveProductionCountInput">How many placements should this production run complete?</label>
+                <label for="selectiveProductionCountInput">How many components should this production run place?</label>
                 <input id="selectiveProductionCountInput" type="number" min="1" step="1" placeholder="Enter count">
             </div>
             <p id="selectiveProductionCountError" class="dialog-error" role="status" aria-live="polite"></p>
@@ -961,15 +1134,45 @@ button.tray-ready{
     <div id="status" role="status" aria-live="polite">Ready. Board coordinates use the bottom-left as (0, 0).</div>
 </dialog>
 
+<dialog id="lotManagerDialog" aria-labelledby="lotManagerTitle">
+    <div class="dialog-header">
+        <h2 id="lotManagerTitle">Patch / Interposer Lots</h2>
+    </div>
+    <div class="dialog-body">
+        <p class="dialog-note">Create a new demo lot or import a saved lot. Loading lots is independent of Selective Placement.</p>
+        <div class="coordinates">
+            <div class="field">
+                <label for="newPatchLotCount">New patch count</label>
+                <input id="newPatchLotCount" type="number" min="1" max="10000" step="1" value="100">
+            </div>
+            <div class="field">
+                <label for="newInterposerLotCount">New interposer count</label>
+                <input id="newInterposerLotCount" type="number" min="1" max="10000" step="1" value="100">
+            </div>
+        </div>
+        <div class="dialog-actions">
+            <button id="createLotButton" type="button">Create New Lot</button>
+            <label class="file-button">Import Lot<input id="importLotFile" type="file" accept=".json,application/json"></label>
+            <button id="exportLotButton" type="button">Export Lot</button>
+        </div>
+        <p id="lotManagerStatus" class="dialog-note" role="status" aria-live="polite">No lot created or imported.</p>
+        <p id="lotManagerError" class="dialog-error" role="status" aria-live="polite"></p>
+    </div>
+    <div class="dialog-footer">
+        <button id="closeLotManagerButton" type="button">Close</button>
+        <button id="loadLotsButton" class="primary" type="button">Add Lots to Machine</button>
+    </div>
+</dialog>
+
 <dialog id="selectiveProductionReport" aria-labelledby="selectiveProductionReportTitle">
     <div class="report-header">
-        <h2 id="selectiveProductionReportTitle">Selective Placement Production Report</h2>
+        <h2 id="selectiveProductionReportTitle">Lot Production Report</h2>
     </div>
     <div class="report-body">
         <p id="selectiveProductionReportSummary">All placements are complete.</p>
         <table>
             <thead>
-                <tr><th>Placement</th><th>Patch</th><th>Interposer</th><th>Avoiding Priority</th></tr>
+                <tr><th>Placement</th><th>Patch</th><th>Interposer</th><th>Avoiding Priority / Mode</th></tr>
             </thead>
             <tbody id="selectiveProductionReportRows"></tbody>
         </table>

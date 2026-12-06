@@ -42,6 +42,7 @@ let selectedCategoryIds = { patch: null, interposer: null };
 let automaticPrioritySelections = { patch: null, interposer: null };
 let categoryCreationStarts = { patch: null, interposer: null };
 let categoryDraftByType = null;
+let lotData = null;
 const categoryColors = ["#7d8da5", "#b4c85a", "#7dacc8", "#c78c66", "#a58bc7", "#65b99c"];
 
 function defaultSelectivePlacement()
@@ -1508,27 +1509,106 @@ function renderPanels()
     renderList(document.getElementById("placementList"), "placement", product.placements);
     updateHostSelect();
     componentSizePanel.replaceChildren();
-    componentSizePanel.appendChild(makeField(
-        "Width (X)",
-        product.component.width,
-        "number",
-        (value) => { product.component.width = value; }
-    ));
-    componentSizePanel.appendChild(makeField(
-        "Height (Y)",
-        product.component.height,
-        "number",
-        (value) => { product.component.height = value; }
-    ));
-    componentSizePanel.appendChild(makeField(
-        "Length (Z)",
-        product.component.length,
-        "number",
-        (value) => { product.component.length = value; }
-    ));
+    const componentSizeLayout = document.createElement("div");
+    componentSizeLayout.className = "component-size-layout";
+    const componentDiagram = document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        "svg"
+    );
+    componentDiagram.classList.add("component-size-diagram");
+    componentDiagram.setAttribute("viewBox", "0 0 100 110");
+    componentDiagram.setAttribute("role", "group");
+    componentDiagram.setAttribute(
+        "aria-label",
+        "Component dimension diagram: width, height, and length"
+    );
+    componentDiagram.innerHTML = `
+        <defs>
+            <marker id="componentDimensionArrow" markerWidth="5" markerHeight="5"
+                refX="2.5" refY="2.5" orient="auto-start-reverse">
+                <path d="M 0 0 L 5 2.5 L 0 5 z" fill="#e7bd63"></path>
+            </marker>
+        </defs>
+        <polygon class="cube-face" points="27,27 55,12 83,27 55,43"></polygon>
+        <polygon class="cube-face" points="27,27 55,43 55,78 27,62"></polygon>
+        <polygon class="cube-face" points="55,43 83,27 83,62 55,78"></polygon>
+        <line class="dimension-line" x1="30" y1="88" x2="53" y2="88"></line>
+        <line class="dimension-line" x1="17" y1="29" x2="17" y2="60"></line>
+        <line class="dimension-line" x1="62" y1="36" x2="80" y2="26"></line>
+        <text class="dimension-label" x="42" y="101" data-dimension="width"
+            role="button" tabindex="0" aria-label="Edit component width">W</text>
+        <text class="dimension-label" x="10" y="47" data-dimension="height"
+            role="button" tabindex="0" aria-label="Edit component height">H</text>
+        <text class="dimension-label" x="78" y="16" data-dimension="length"
+            role="button" tabindex="0" aria-label="Edit component length">L</text>
+    `;
+    componentSizeLayout.appendChild(componentDiagram);
+
+    const componentDimensionFields = document.createElement("div");
+    componentDimensionFields.className = "component-dimension-fields";
+    const componentDimensions = [
+        {
+            key: "width",
+            label: "Width (X)",
+            value: product.component.width,
+            update: (value) => { product.component.width = value; }
+        },
+        {
+            key: "height",
+            label: "Height (Y)",
+            value: product.component.height,
+            update: (value) => { product.component.height = value; }
+        },
+        {
+            key: "length",
+            label: "Length (Z)",
+            value: product.component.length,
+            update: (value) => { product.component.length = value; }
+        }
+    ];
+    for(const dimension of componentDimensions)
+    {
+        const field = makeField(
+            dimension.label,
+            dimension.value,
+            "number",
+            dimension.update
+        );
+        const input = field.querySelector("input");
+        input.id = "component" +
+            dimension.key[0].toUpperCase() + dimension.key.slice(1) + "Input";
+        input.setAttribute("aria-label", "Component " + dimension.label);
+        componentDimensionFields.appendChild(field);
+    }
+    componentSizeLayout.appendChild(componentDimensionFields);
     const componentHint = document.createElement("p");
+    componentHint.className = "component-size-hint";
     componentHint.textContent = "Applied to every placement, in the same units as the board.";
-    componentSizePanel.appendChild(componentHint);
+    componentSizeLayout.appendChild(componentHint);
+    componentSizePanel.appendChild(componentSizeLayout);
+
+    for(const label of componentDiagram.querySelectorAll("[data-dimension]"))
+    {
+        const focusInput = () =>
+        {
+            const input = document.getElementById(
+                "component" +
+                    label.getAttribute("data-dimension")[0].toUpperCase() +
+                    label.getAttribute("data-dimension").slice(1) +
+                    "Input"
+            );
+            input.focus();
+        };
+        label.addEventListener("click", focusInput);
+        label.addEventListener("keydown", (event) =>
+        {
+            if(event.key === "Enter" || event.key === " ")
+            {
+                event.preventDefault();
+                focusInput();
+            }
+        });
+    }
     inspector.replaceChildren();
 
     const item = selectedItem();
@@ -2183,6 +2263,18 @@ function applyEditorProduct(data, selectiveCount)
     }
     const result = window.applyProductToMachine(data, selectiveCount);
     setStatus(result.message, result.success ? "success" : "error");
+    if(result.success)
+    {
+        document.getElementById("productEditorDialog").close();
+        if(
+            data.selectivePlacement?.enabled &&
+            (typeof window.hasMachineLots !== "function" || !window.hasMachineLots())
+        )
+        {
+            window.alert("lots are not loaded");
+        }
+        window.focus();
+    }
     return result.success;
 }
 
@@ -2198,16 +2290,11 @@ document.getElementById("applyButton").addEventListener("click", () =>
         setStatus("The machine is not ready to apply this product.", "error");
         return;
     }
-    if(data.selectivePlacement && data.selectivePlacement.enabled)
-    {
-        pendingMachineProduct = data;
-        document.getElementById("selectiveProductionCountInput").value = "";
-        document.getElementById("selectiveProductionCountError").textContent = "";
-        document.getElementById("selectiveProductionCountDialog").showModal();
-        document.getElementById("selectiveProductionCountInput").focus();
-        return;
-    }
-    applyEditorProduct(data);
+    pendingMachineProduct = data;
+    document.getElementById("selectiveProductionCountInput").value = "";
+    document.getElementById("selectiveProductionCountError").textContent = "";
+    document.getElementById("selectiveProductionCountDialog").showModal();
+    document.getElementById("selectiveProductionCountInput").focus();
 });
 
 const selectiveCountDialog = document.getElementById("selectiveProductionCountDialog");
@@ -2229,7 +2316,7 @@ document.getElementById("confirmSelectiveProductionCount").addEventListener("cli
     if(!Number.isSafeInteger(count) || count < 1)
     {
         document.getElementById("selectiveProductionCountError").textContent =
-            "Enter a positive whole number of placements.";
+            "Enter a positive whole number of components.";
         selectiveCountInput.focus();
         return;
     }
@@ -2269,6 +2356,151 @@ window.openProductEditor = (initialProduct) =>
 document.getElementById("closeButton").addEventListener("click", () =>
 {
     document.getElementById("productEditorDialog").close();
+});
+
+function validateLot(candidate)
+{
+    if(
+        !candidate ||
+        candidate.version !== 1 ||
+        !Array.isArray(candidate.patches) ||
+        !Array.isArray(candidate.interposers) ||
+        (candidate.patches.length === 0 && candidate.interposers.length === 0)
+    )
+    {
+        return "Lot JSON must contain version 1 and patch/interposer arrays.";
+    }
+    for(const part of [...candidate.patches, ...candidate.interposers])
+    {
+        if(!part || !Number.isInteger(part.dff) || part.dff < -255 || part.dff > 255)
+        {
+            return "Each lot item must have an integer DFF value from -255 to 255.";
+        }
+    }
+    return "";
+}
+
+function setLotStatus(message, isError)
+{
+    document.getElementById("lotManagerStatus").textContent = isError ? "" : message;
+    document.getElementById("lotManagerError").textContent = isError ? message : "";
+}
+
+function createLotPart()
+{
+    return { dff: Math.floor(Math.random() * 511) - 255 };
+}
+
+document.getElementById("loadLotsMainButton").addEventListener("click", () =>
+{
+    document.getElementById("lotManagerError").textContent = "";
+    document.getElementById("lotManagerDialog").showModal();
+});
+
+document.getElementById("createLotButton").addEventListener("click", () =>
+{
+    const patchCount = document.getElementById("newPatchLotCount").valueAsNumber;
+    const interposerCount = document.getElementById("newInterposerLotCount").valueAsNumber;
+    if(
+        !Number.isSafeInteger(patchCount) || patchCount < 1 || patchCount > 10000 ||
+        !Number.isSafeInteger(interposerCount) || interposerCount < 1 || interposerCount > 10000
+    )
+    {
+        setLotStatus("Enter patch and interposer counts between 1 and 10000.", true);
+        return;
+    }
+    lotData = {
+        version: 1,
+        name: nameInput.value.trim() || "Demo Lot",
+        patches: Array.from({ length: patchCount }, createLotPart),
+        interposers: Array.from({ length: interposerCount }, createLotPart)
+    };
+    setLotStatus(
+        "New lot ready: " + patchCount + " patches, " + interposerCount + " interposers.",
+        false
+    );
+});
+
+document.getElementById("importLotFile").addEventListener("change", async (event) =>
+{
+    const file = event.target.files[0];
+    event.target.value = "";
+    if(!file)
+    {
+        return;
+    }
+    try
+    {
+        const imported = JSON.parse(await file.text());
+        const error = validateLot(imported);
+        if(error)
+        {
+            setLotStatus("Could not import lot: " + error, true);
+            return;
+        }
+        lotData = JSON.parse(JSON.stringify(imported));
+        document.getElementById("newPatchLotCount").value =
+            String(lotData.patches.length);
+        document.getElementById("newInterposerLotCount").value =
+            String(lotData.interposers.length);
+        setLotStatus(
+            "Imported lot: " + lotData.patches.length + " patches, " +
+                lotData.interposers.length + " interposers.",
+            false
+        );
+    }
+    catch(error)
+    {
+        setLotStatus("Could not read lot JSON: " + error.message, true);
+    }
+});
+
+document.getElementById("exportLotButton").addEventListener("click", () =>
+{
+    if(!lotData)
+    {
+        setLotStatus("Create or import a lot before exporting.", true);
+        return;
+    }
+    const blob = new Blob([JSON.stringify(lotData, null, 2)], {
+        type: "application/json"
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download =
+        (lotData.name?.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "") || "lots") +
+        ".json";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setLotStatus("Lot JSON exported.", false);
+});
+
+document.getElementById("loadLotsButton").addEventListener("click", () =>
+{
+    if(!lotData)
+    {
+        setLotStatus("Create or import a lot before loading it.", true);
+        return;
+    }
+    if(typeof window.loadMachineLots !== "function")
+    {
+        setLotStatus("The machine is not ready to load lots.", true);
+        return;
+    }
+    const result = window.loadMachineLots(lotData);
+    if(!result.success)
+    {
+        setLotStatus(result.message, true);
+        return;
+    }
+    setLotStatus(result.message, false);
+    document.getElementById("lotManagerDialog").close();
+});
+
+document.getElementById("closeLotManagerButton").addEventListener("click", () =>
+{
+    document.getElementById("lotManagerDialog").close();
 });
 
 document.addEventListener("keydown", (event) =>

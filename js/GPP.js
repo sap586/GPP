@@ -595,6 +595,15 @@ let currentProduct = {
     }
 };
 
+let machineLots = {
+    patches: [],
+    interposers: [],
+    patchIndex: 0,
+    interposerIndex: 0,
+    patchesProcessed: 0,
+    interposersProcessed: 0
+};
+
 const productCircuitsGroup = new THREE.Group();
 boardGroup.add(productCircuitsGroup);
 const matrixTrayGroup = new THREE.Group();
@@ -956,7 +965,11 @@ function renderMatrixTray()
         () => selective
             ? selectiveProductionRun?.feederTray || []
             : Array.from({ length: tray.rows * tray.columns }, (_, index) =>
-                index < matrixTrayPocketIndex ? null : true)
+                index < matrixTrayPocketIndex ||
+                (machineLots.patches.length > 0 &&
+                 machineLots.patchIndex + index - matrixTrayPocketIndex >= machineLots.patches.length)
+                    ? null
+                    : true)
     );
     selectedBuffers.forEach((bufferIndex, index) =>
     {
@@ -1126,9 +1139,13 @@ let boardAction = "outside";
 let productionRunning = false;
 let completedBoardCount = 0;
 let productionBoardLimit = null;
+let productionComponentLimit = null;
+let productionComponentsPlaced = 0;
 let productionStartBoardCount = 0;
 let selectiveProductionPlacementCount = 0;
 let selectiveProductionRun = null;
+let productionLotReport = null;
+let fifoLotCycle = null;
 let activeBoardPlacementCount = placements.length;
 let productLoadedAt = null;
 let lastDisplayedElapsedSecond = -1;
@@ -1167,10 +1184,26 @@ function clearTotalTime()
     document.getElementById("totalTime").textContent = "Total time: 00:00";
 }
 
+function stopTotalTime()
+{
+    updateTotalTime();
+    productLoadedAt = null;
+}
+
 function getCurrentBoardPlacementCount()
 {
     if(!selectiveProductionRun)
     {
+        if(productionComponentLimit !== null)
+        {
+            return Math.max(
+                0,
+                Math.min(
+                    placements.length,
+                    productionComponentLimit - productionComponentsPlaced
+                )
+            );
+        }
         return placements.length;
     }
     return Math.min(
@@ -1201,9 +1234,9 @@ function findAvoidingPriority(patch, interposer, priorities)
     ) || null;
 }
 
-function createSelectivePart(categories)
+function createSelectivePart(categories, lotPart)
 {
-    const dff = Math.floor(Math.random() * 511) - 255;
+    const dff = lotPart.dff;
     return {
         dff,
         category: classifyDff(dff, categories)
@@ -1241,6 +1274,19 @@ function createSelectiveProductionRun()
     };
 }
 
+function selectiveRunHasPatches(run)
+{
+    return Boolean(run && (
+        run.feederTray.some(Boolean) ||
+        run.buffers.some((buffer) => buffer.some(Boolean))
+    ));
+}
+
+function selectiveRunHasInterposer(run)
+{
+    return Boolean(run && run.cycle);
+}
+
 function loadSelectiveFeederTray(run)
 {
     if(run.feederTray.some(Boolean) || run.nextPatchIndex >= run.patchCount)
@@ -1253,9 +1299,16 @@ function loadSelectiveFeederTray(run)
         {
             break;
         }
+        const lotPart = machineLots.patches[machineLots.patchIndex];
+        if(!lotPart)
+        {
+            break;
+        }
         run.feederTray[slot] = createSelectivePart(
-            currentProduct.selectivePlacement.patchCategories
+            currentProduct.selectivePlacement.patchCategories,
+            lotPart
         );
+        machineLots.patchIndex++;
         run.nextPatchIndex++;
     }
     updateMatrixTrayParts();
@@ -1436,7 +1489,7 @@ function showSelectiveProductionReport(run)
     const rows = document.getElementById("selectiveProductionReportRows");
     rows.replaceChildren();
     document.getElementById("selectiveProductionReportSummary").textContent =
-        "All " + run.completed.length + " placements are complete.";
+        "Completed " + run.completed.length + " placements.";
     run.completed.forEach((job, index) =>
     {
         const row = document.createElement("tr");
@@ -1445,10 +1498,19 @@ function showSelectiveProductionReport(run)
         const interposerCell = document.createElement("td");
         const priorityCell = document.createElement("td");
         placementCell.textContent = String(index + 1);
-        patchCell.textContent = job.patch.category + " (DFF " + job.patch.dff + ")";
-        interposerCell.textContent =
-            job.interposer.category + " (DFF " + job.interposer.dff + ")";
-        if(job.avoidingPriority)
+        patchCell.textContent = job.patch
+            ? job.patch.category + " (DFF " + job.patch.dff + ")"
+            : "No patch lot";
+        interposerCell.textContent = job.interposer
+            ? job.interposer.category + " (DFF " + job.interposer.dff + ")"
+            : "No interposer lot";
+        if(job.lotMode)
+        {
+            priorityCell.textContent = job.lotMode;
+            row.style.backgroundColor = "#2e7d32";
+            row.style.color = "#ffffff";
+        }
+        else if(job.avoidingPriority)
         {
             priorityCell.textContent = job.avoidingPriority;
             row.classList.add("avoiding-priority-row");
@@ -1469,6 +1531,16 @@ function showSelectiveProductionReport(run)
     document.getElementById("selectiveProductionReport").showModal();
 }
 
+function finishFifoLotReport()
+{
+    const report = productionLotReport;
+    productionLotReport = null;
+    if(report && report.completed.length > 0)
+    {
+        showSelectiveProductionReport(report);
+    }
+}
+
 function finishSelectiveProduction()
 {
     const completedRun = selectiveProductionRun;
@@ -1478,6 +1550,7 @@ function finishSelectiveProduction()
     }
     selectiveProductionRun = null;
     productionRunning = false;
+    stopTotalTime();
     showSelectiveProductionReport(completedRun);
 }
 
@@ -1511,7 +1584,7 @@ window.loadProduct = () =>
     window.openProductEditor(currentProduct);
 };
 
-window.applyProductToMachine = (product, requestedSelectiveCount) =>
+window.applyProductToMachine = (product, requestedComponentCount) =>
 {
     if(boardAction !== "outside" || machineRunning || carried)
     {
@@ -1529,19 +1602,11 @@ window.applyProductToMachine = (product, requestedSelectiveCount) =>
         };
     }
 
-    const selectiveCount = product.selectivePlacement &&
-        product.selectivePlacement.enabled
-        ? requestedSelectiveCount
-        : selectiveProductionPlacementCount;
-    if(
-        product.selectivePlacement &&
-        product.selectivePlacement.enabled &&
-        (!Number.isSafeInteger(selectiveCount) || selectiveCount < 1)
-    )
+    if(!Number.isSafeInteger(requestedComponentCount) || requestedComponentCount < 1)
     {
         return {
             success: false,
-            message: "Enter a positive whole number of placements for Selective Placement."
+            message: "Enter a positive whole number of components for this production run."
         };
     }
 
@@ -1556,7 +1621,11 @@ window.applyProductToMachine = (product, requestedSelectiveCount) =>
             avoidingPriorities: []
         }
     };
-    selectiveProductionPlacementCount = selectiveCount;
+    selectiveProductionPlacementCount =
+        currentProduct.selectivePlacement.enabled ? requestedComponentCount : 0;
+    productionComponentLimit =
+        currentProduct.selectivePlacement.enabled ? null : requestedComponentCount;
+    productionComponentsPlaced = 0;
     pcbArea.geometry.dispose();
     pcbArea.geometry = new THREE.BoxGeometry(
         product.board.width,
@@ -1613,6 +1682,11 @@ window.applyProductToMachine = (product, requestedSelectiveCount) =>
     });
 
     selectiveProductionRun = null;
+    fifoLotCycle = null;
+    productionLotReport =
+        currentProduct.selectivePlacement.enabled || !hasUnprocessedLotInventory()
+            ? null
+            : { completed: [] };
     completedBoardCount = 0;
     productionStartBoardCount = 0;
     document.getElementById("boardCount").textContent =
@@ -1631,6 +1705,78 @@ window.applyProductToMachine = (product, requestedSelectiveCount) =>
         message: "Product applied to the machine."
     };
 };
+
+window.loadMachineLots = (lot) =>
+{
+    if(
+        !lot ||
+        lot.version !== 1 ||
+        !Array.isArray(lot.patches) ||
+        !Array.isArray(lot.interposers) ||
+        (lot.patches.length === 0 && lot.interposers.length === 0) ||
+        [...lot.patches, ...lot.interposers].some((part) =>
+            !part || !Number.isInteger(part.dff) || part.dff < -255 || part.dff > 255
+        )
+    )
+    {
+        return {
+            success: false,
+            message: "Lot data is incomplete or invalid."
+        };
+    }
+
+    machineLots.patches = machineLots.patches.concat(
+        lot.patches.map((part) => ({ dff: part.dff }))
+    );
+    machineLots.interposers = machineLots.interposers.concat(
+        lot.interposers.map((part) => ({ dff: part.dff }))
+    );
+    if(
+        !currentProduct.selectivePlacement?.enabled &&
+        !productionLotReport
+    )
+    {
+        productionLotReport = { completed: [] };
+    }
+    renderMatrixTray();
+    updateLotInventoryStatus();
+    return {
+        success: true,
+        message: "Added " + lot.patches.length + " patches and " +
+            lot.interposers.length + " interposers to the machine."
+    };
+};
+
+window.hasMachineLots = () =>
+    machineLots.patches.length > machineLots.patchesProcessed &&
+    machineLots.interposers.length > machineLots.interposersProcessed;
+
+function hasUnprocessedLotInventory()
+{
+    return machineLots.patches.length > machineLots.patchesProcessed ||
+        machineLots.interposers.length > machineLots.interposersProcessed;
+}
+
+function updateLotInventoryStatus()
+{
+    document.getElementById("remainingPatches").textContent =
+        "Unprocessed patches: " +
+        Math.max(0, machineLots.patches.length - machineLots.patchesProcessed);
+    document.getElementById("remainingInterposers").textContent =
+        "Unprocessed interposers: " +
+        Math.max(0, machineLots.interposers.length - machineLots.interposersProcessed);
+}
+
+function machineFifoLotsDepleted()
+{
+    return (
+        machineLots.patches.length > 0 &&
+        machineLots.patchIndex >= machineLots.patches.length
+    ) || (
+        machineLots.interposers.length > 0 &&
+        machineLots.interposerIndex >= machineLots.interposers.length
+    );
+}
 
 function beginBoardInMovement()
 {
@@ -1659,6 +1805,16 @@ window.boardIn = () =>
     if(boardAction !== "outside" || machineRunning)
     {
         console.warn("Board In is only available when the board is outside.");
+        return;
+    }
+
+    if(
+        !currentProduct.selectivePlacement?.enabled &&
+        productionComponentLimit !== null &&
+        productionComponentsPlaced >= productionComponentLimit
+    )
+    {
+        console.warn("The requested component count is complete.");
         return;
     }
 
@@ -1694,6 +1850,43 @@ window.startMachine = () =>
     if(placementIndex >= activeBoardPlacementCount)
     {
         console.warn("All placement positions on this board are complete.");
+        return;
+    }
+
+    if(
+        !currentProduct.selectivePlacement?.enabled &&
+        productionComponentLimit !== null &&
+        productionComponentsPlaced >= productionComponentLimit
+    )
+    {
+        console.warn("The requested component count is complete.");
+        return;
+    }
+
+    if(
+        currentProduct.selectivePlacement?.enabled &&
+        (
+            (
+                machineLots.patches.length <= machineLots.patchIndex &&
+                !selectiveRunHasPatches(selectiveProductionRun)
+            ) ||
+            (
+                machineLots.interposers.length <= machineLots.interposerIndex &&
+                !selectiveRunHasInterposer(selectiveProductionRun)
+            )
+        )
+    )
+    {
+        console.warn("Patch and interposer lots are not loaded or are empty.");
+        return;
+    }
+
+    if(
+        !currentProduct.selectivePlacement?.enabled &&
+        machineFifoLotsDepleted()
+    )
+    {
+        console.warn("The patch lot is empty. Load more lots to continue.");
         return;
     }
 
@@ -1736,10 +1929,27 @@ window.startProduction = () =>
         return;
     }
 
+    productionComponentsPlaced = 0;
     const selectiveEnabled = Boolean(currentProduct.selectivePlacement?.enabled);
     const limitInput = document.getElementById("productionBoardLimit");
     if(selectiveEnabled)
     {
+        productionLotReport = null;
+        fifoLotCycle = null;
+        if(
+            (
+                machineLots.patches.length <= machineLots.patchIndex &&
+                !selectiveRunHasPatches(selectiveProductionRun)
+            ) ||
+            (
+                machineLots.interposers.length <= machineLots.interposerIndex &&
+                !selectiveRunHasInterposer(selectiveProductionRun)
+            )
+        )
+        {
+            console.warn("Patch and interposer lots are not loaded or are empty.");
+            return;
+        }
         productionBoardLimit = null;
         if(!selectiveProductionRun)
         {
@@ -1753,6 +1963,15 @@ window.startProduction = () =>
     }
     else
     {
+        productionLotReport = hasUnprocessedLotInventory()
+            ? { completed: [] }
+            : null;
+        fifoLotCycle = null;
+        if(machineFifoLotsDepleted())
+        {
+            console.warn("The patch lot is empty. Load more lots to continue.");
+            return;
+        }
         selectiveProductionRun = null;
         const limitValue = limitInput.value.trim();
         productionBoardLimit = limitValue === "" ? null : Number(limitValue);
@@ -1842,6 +2061,7 @@ window.stopMachine = () =>
 {
     productionRunning = false;
     machineRunning = false;
+    stopTotalTime();
     updateTrayCycleButton();
 };
 
@@ -1916,12 +2136,21 @@ function machineCycle(deltaTime)
     {
         if(!selectiveRun.cycle)
         {
+            const interposer = machineLots.interposers[machineLots.interposerIndex];
+            if(!interposer)
+            {
+                machineRunning = false;
+                console.warn("The interposer lot is empty. Load more lots to continue.");
+                return;
+            }
             selectiveRun.cycle = {
                 interposer: createSelectivePart(
-                    currentProduct.selectivePlacement.interposerCategories
+                    currentProduct.selectivePlacement.interposerCategories,
+                    interposer
                 ),
                 action: null
             };
+            machineLots.interposerIndex++;
         }
         if(!selectiveRun.cycle.action)
         {
@@ -1934,6 +2163,15 @@ function machineCycle(deltaTime)
             console.error("Selective Placement has no patch available for the remaining placement.");
             return;
         }
+    }
+    else if(
+        machineFifoLotsDepleted() &&
+        !carried
+    )
+    {
+        machineRunning = false;
+        console.warn("The patch lot is empty. Load more lots to continue.");
+        return;
     }
 
     const tray = matrixTraySettings();
@@ -2004,6 +2242,33 @@ function machineCycle(deltaTime)
                 matrixTrayPocketIndex++;
                 updateMatrixTrayParts();
                 updateTrayCycleButton();
+            }
+            if(!selectiveAction)
+            {
+                const selective = currentProduct.selectivePlacement || {};
+                const patch = machineLots.patches[machineLots.patchIndex];
+                const interposer = machineLots.interposers[machineLots.interposerIndex];
+                fifoLotCycle = null;
+                if(patch || interposer)
+                {
+                    fifoLotCycle = {
+                        patch: patch
+                            ? createSelectivePart(selective.patchCategories || [], patch)
+                            : null,
+                        interposer: interposer
+                            ? createSelectivePart(selective.interposerCategories || [], interposer)
+                            : null
+                    };
+                    if(patch)
+                    {
+                        machineLots.patchIndex++;
+                    }
+                    if(interposer)
+                    {
+                        machineLots.interposerIndex++;
+                    }
+                }
+                updateMatrixTrayParts();
             }
             state = "moveToPlace";
         }
@@ -2096,8 +2361,36 @@ function machineCycle(deltaTime)
                     selectiveAction.patch,
                     selectiveRun.cycle.interposer
                 ));
+                machineLots.patchesProcessed++;
+                machineLots.interposersProcessed++;
                 selectiveRun.cycle = null;
             }
+            else
+            {
+                productionComponentsPlaced++;
+                if(fifoLotCycle)
+                {
+                    if(productionLotReport)
+                    {
+                        productionLotReport.completed.push({
+                            patch: fifoLotCycle.patch,
+                            interposer: fifoLotCycle.interposer,
+                            avoidingPriority: null,
+                            lotMode: "FIFO"
+                        });
+                    }
+                    if(fifoLotCycle.patch)
+                    {
+                        machineLots.patchesProcessed++;
+                    }
+                    if(fifoLotCycle.interposer)
+                    {
+                        machineLots.interposersProcessed++;
+                    }
+                    fifoLotCycle = null;
+                }
+            }
+            updateLotInventoryStatus();
 
             state = "moveToPick";
 
@@ -2105,7 +2398,9 @@ function machineCycle(deltaTime)
             if(
                 placementIndex >= activeBoardPlacementCount ||
                 (!selectiveRun && tray.enabled &&
-                 matrixTrayPocketIndex >= matrixTrayCapacity())
+                 matrixTrayPocketIndex >= matrixTrayCapacity()) ||
+                (!selectiveRun &&
+                 machineFifoLotsDepleted())
             ) {
                 machineRunning = false;
             }
@@ -2331,6 +2626,7 @@ function updateBoardTransport(deltaTime)
     }
     else if(boardAction === "movingOut")
     {
+        let showFifoReport = false;
         updateConveyorBelts(deltaTime, -1);
 
         boardGroup.position.x = Math.min(
@@ -2351,12 +2647,22 @@ function updateBoardTransport(deltaTime)
                 document.getElementById("boardCount").textContent =
                     "Boards completed: " + completedBoardCount;
                 if(
-                    productionRunning && !selectiveProductionRun &&
-                    productionBoardLimit !== null &&
-                    completedBoardCount - productionStartBoardCount >= productionBoardLimit
+                    !selectiveProductionRun &&
+                    (
+                        (
+                            productionBoardLimit !== null &&
+                            completedBoardCount - productionStartBoardCount >= productionBoardLimit
+                        ) ||
+                        (
+                            productionComponentLimit !== null &&
+                            productionComponentsPlaced >= productionComponentLimit
+                        )
+                    )
                 )
                 {
                     productionRunning = false;
+                    stopTotalTime();
+                    showFifoReport = true;
                 }
             }
             clearPlacedParts();
@@ -2364,6 +2670,17 @@ function updateBoardTransport(deltaTime)
             carried = false;
             state = "moveToPick";
             boardAction = "outside";
+            if(
+                productionComponentLimit !== null &&
+                productionComponentsPlaced >= productionComponentLimit
+            )
+            {
+                showFifoReport = true;
+            }
+            if(showFifoReport && !selectiveProductionRun)
+            {
+                finishFifoLotReport();
+            }
             if(
                 selectiveProductionRun &&
                 selectiveProductionRun.completed.length >= selectiveProductionPlacementCount
@@ -2402,17 +2719,27 @@ function updateProductionController()
         completedBoardCount - productionStartBoardCount;
     if(
         !selectiveProductionRun &&
-        productionBoardLimit !== null &&
-        boardsCompletedThisRun >= productionBoardLimit
+        (
+            (
+                productionBoardLimit !== null &&
+                boardsCompletedThisRun >= productionBoardLimit
+            ) ||
+            (
+                productionComponentLimit !== null &&
+                productionComponentsPlaced >= productionComponentLimit
+            )
+        )
     )
     {
         if(boardAction === "outside")
         {
             productionRunning = false;
+            stopTotalTime();
         }
         else if(boardAction === "ready" && !machineRunning && !carried)
         {
             productionRunning = false;
+            stopTotalTime();
             window.boardOut();
         }
         return;

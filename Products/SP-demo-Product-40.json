@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "name": "SP-demo-Selective-Placement",
+  "board": {
+    "width": 8,
+    "height": 4
+  },
+  "component": {
+    "width": 1,
+    "height": 1,
+    "length": 1
+  },
+  "circuits": [],
+  "placements": [
+    {
+      "id": "placement-1",
+      "circuitId": null,
+      "x": 1,
+      "y": 2
+    },
+    {
+      "id": "placement-mx6yz3zb-zjonoc",
+      "circuitId": null,
+      "x": 3,
+      "y": 2
+    },
+    {
+      "id": "placement-mx6yz4nr-x5xl33",
+      "circuitId": null,
+      "x": 5,
+      "y": 2
+    },
+    {
+      "id": "placement-mx6yz55d-k8yflj",
+      "circuitId": null,
+      "x": 7,
+      "y": 2
+    }
+  ],
+  "matrixTray": {
+    "enabled": true,
+    "rows": 2,
+    "columns": 5,
+    "startCorner": "top-left",
+    "serpentine": false
+  },
+  "selectivePlacement": {
+    "enabled": true,
+    "bufferLocations": [
+      false,
+      false,
+      false
+    ],
+    "patchCategories": [
+      {
+        "id": "P1",
+        "min": -50,
+        "max": 0
+      },
+      {
+        "id": "P2",
+        "min": 0,
+        "max": 50
+      },
+      {
+        "id": "P3",
+        "min": -100,
+        "max": -50
+      },
+      {
+        "id": "P4",
+        "min": 50,
+        "max": 100
+      },
+      {
+        "id": "P5",
+        "min": -150,
+        "max": -100
+      },
+      {
+        "id": "P6",
+        "min": -200,
+        "max": -150
+      },
+      {
+        "id": "P7",
+        "min": -255,
+        "max": -200
+      }
+    ],
+    "interposerCategories": [
+      {
+        "id": "I1",
+        "min": -50,
+        "max": 0
+      },
+      {
+        "id": "I2",
+        "min": 0,
+        "max": 50
+      },
+      {
+        "id": "I3",
+        "min": -100,
+        "max": -50
+      },
+      {
+        "id": "I4",
+        "min": 50,
+        "max": 100
+      },
+      {
+        "id": "I5",
+        "min": 100,
+        "max": 150
+      },
+      {
+        "id": "I6",
+        "min": 150,
+        "max": 200
+      },
+      {
+        "id": "I7",
+        "min": 200,
+        "max": 255
+      }
+    ],
+    "avoidingPriorities": [
+      {
+        "id": "AP1",
+        "patchCategory": "P7",
+        "interposerCategory": "I7"
+      },
+      {
+        "id": "AP2",
+        "patchCategory": "P7",
+        "interposerCategory": "I6"
+      },
+      {
+        "id": "AP3",
+        "patchCategory": "P6",
+        "interposerCategory": "I7"
+      },
+      {
+        "id": "AP4",
+        "patchCategory": "P6",
+        "interposerCategory": "I6"
+      },
+      {
+        "id": "AP5",
+        "patchCategory": "P5",
+        "interposerCategory": "I7"
+      },
+      {
+        "id": "AP6",
+        "patchCategory": "P7",
+        "interposerCategory": "I5"
+      },
+      {
+        "id": "AP7",
+        "patchCategory": "P5",
+        "interposerCategory": "I6"
+      },
+      {
+        "id": "AP8",
+        "patchCategory": "P6",
+        "interposerCategory": "I5"
+      },
+      {
+        "id": "AP9",
+        "patchCategory": "P5",
+        "interposerCategory": "I5"
+      }
+    ]
+  }
+}
