@@ -886,7 +886,7 @@ function renderMatrixTray()
     }
 
     const selectedBuffers = selective
-        ? (currentProduct.selectivePlacement.bufferLocations || [])
+        ? activeSelectiveBufferLocations()
             .map((enabled, index) => enabled ? index : -1)
             .filter((index) => index >= 0)
         : [];
@@ -1144,11 +1144,33 @@ let productionComponentsPlaced = 0;
 let productionStartBoardCount = 0;
 let selectiveProductionPlacementCount = 0;
 let selectiveProductionRun = null;
+let useSelectedBufferLocations = true;
 let productionLotReport = null;
 let fifoLotCycle = null;
 let activeBoardPlacementCount = placements.length;
 let productLoadedAt = null;
 let lastDisplayedElapsedSecond = -1;
+
+function activeSelectiveBufferLocations()
+{
+    const locations = currentProduct.selectivePlacement?.bufferLocations || [];
+    return [0, 1, 2].map((index) =>
+        useSelectedBufferLocations && Boolean(locations[index])
+    );
+}
+
+function updateSelectiveBufferControl()
+{
+    const control = document.getElementById("selectiveBufferControl");
+    const input = document.getElementById("useSelectedBufferLocations");
+    const selectiveEnabled = Boolean(currentProduct.selectivePlacement?.enabled);
+    control.hidden = !selectiveEnabled;
+    input.checked = useSelectedBufferLocations;
+    input.disabled = !selectiveEnabled || Boolean(selectiveProductionRun);
+    input.title = selectiveProductionRun
+        ? "Buffer locations cannot be changed during a selective-placement run."
+        : "Use the buffer locations selected in the product.";
+}
 
 function updateTotalTime()
 {
@@ -1267,7 +1289,7 @@ function createSelectiveProductionRun()
         patchCount: selectiveProductionPlacementCount,
         nextPatchIndex: 0,
         feederTray: Array(capacity).fill(null),
-        buffers: selective.bufferLocations.map((enabled) =>
+        buffers: activeSelectiveBufferLocations().map((enabled) =>
             enabled ? Array(capacity).fill(null) : []
         ),
         cycle: null
@@ -1549,6 +1571,7 @@ function finishSelectiveProduction()
         return;
     }
     selectiveProductionRun = null;
+    updateSelectiveBufferControl();
     productionRunning = false;
     stopTotalTime();
     showSelectiveProductionReport(completedRun);
@@ -1621,6 +1644,7 @@ window.applyProductToMachine = (product, requestedComponentCount) =>
             avoidingPriorities: []
         }
     };
+    useSelectedBufferLocations = true;
     selectiveProductionPlacementCount =
         currentProduct.selectivePlacement.enabled ? requestedComponentCount : 0;
     productionComponentLimit =
@@ -1682,6 +1706,7 @@ window.applyProductToMachine = (product, requestedComponentCount) =>
     });
 
     selectiveProductionRun = null;
+    updateSelectiveBufferControl();
     fifoLotCycle = null;
     productionLotReport =
         currentProduct.selectivePlacement.enabled || !hasUnprocessedLotInventory()
@@ -1896,6 +1921,7 @@ window.startMachine = () =>
     )
     {
         selectiveProductionRun = createSelectiveProductionRun();
+        updateSelectiveBufferControl();
         activeBoardPlacementCount = getCurrentBoardPlacementCount();
         renderMatrixTray();
     }
@@ -1954,6 +1980,7 @@ window.startProduction = () =>
         if(!selectiveProductionRun)
         {
             selectiveProductionRun = createSelectiveProductionRun();
+            updateSelectiveBufferControl();
             renderMatrixTray();
         }
         if(placementIndex === 0)
@@ -2042,6 +2069,19 @@ boardTransferSpeedInput.addEventListener("input", () =>
 {
     const speedPercent = Number(boardTransferSpeedInput.value);
     boardTransferSpeed = BOARD_CONVEYOR_SPEED * speedPercent / 100;
+});
+
+const useSelectedBufferLocationsInput =
+    document.getElementById("useSelectedBufferLocations");
+useSelectedBufferLocationsInput.addEventListener("change", () =>
+{
+    if(selectiveProductionRun)
+    {
+        updateSelectiveBufferControl();
+        return;
+    }
+    useSelectedBufferLocations = useSelectedBufferLocationsInput.checked;
+    renderMatrixTray();
 });
 
 document.getElementById("maxSpeedButton").addEventListener("click", () =>

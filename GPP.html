@@ -136,6 +136,24 @@ button.tray-ready{
     line-height:1.35;
 }
 
+#selectiveBufferControl{
+    display:flex;
+    align-items:center;
+    gap:7px;
+    margin:4px 2px 0;
+    color:#e4e9f0;
+    font-size:13px;
+}
+
+#selectiveBufferControl[hidden]{
+    display:none;
+}
+
+#selectiveBufferControl input{
+    margin:0;
+    accent-color:#2f6fed;
+}
+
 #productionBoardLimit::placeholder{
     color:#b8bdc6;
     opacity:1;
@@ -934,6 +952,10 @@ button.tray-ready{
         <span id="remainingPatches">Unprocessed patches: 0</span>
         <span id="remainingInterposers">Unprocessed interposers: 0</span>
     </div>
+    <label id="selectiveBufferControl" hidden>
+        <input id="useSelectedBufferLocations" type="checkbox" checked>
+        Use selected buffer locations
+    </label>
 
     <br><br>
 

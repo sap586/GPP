@@ -47,9 +47,9 @@
   "selectivePlacement": {
     "enabled": true,
     "bufferLocations": [
-      false,
-      false,
-      false
+      true,
+      true,
+      true
     ],
     "patchCategories": [
       {
