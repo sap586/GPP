@@ -24,6 +24,7 @@ let productionRadius = 35;
 
 const PRODUCTION_MIN_RADIUS = 20;
 const PRODUCTION_MAX_RADIUS = 160;
+const PRESET_PRODUCTION_RADIUS = 51;
 
 let productionYaw = 0;
 let productionPitch = 0.35;
@@ -886,7 +887,7 @@ function renderMatrixTray()
     }
 
     const selectedBuffers = selective
-        ? activeSelectiveBufferLocations()
+        ? (currentProduct.selectivePlacement?.bufferLocations || [])
             .map((enabled, index) => enabled ? index : -1)
             .filter((index) => index >= 0)
         : [];
@@ -900,10 +901,14 @@ function renderMatrixTray()
     const anchorZ = selective ? -20 : matrixTrayPosition.z;
     const addTrayDisplay = (label, offsetX, getItems) =>
     {
+        const isBuffer = label !== "feeder";
+        const isInactiveBuffer = isBuffer && !useSelectedBufferLocations;
         const base = new THREE.Mesh(
             new THREE.BoxGeometry(layout.width + 0.2, 0.18, layout.depth + 0.2),
             new THREE.MeshStandardMaterial({
-                color: selective && label !== "feeder" ? 0x252a30 : 0x303840,
+                color: isInactiveBuffer
+                    ? 0x4a4f54
+                    : selective && isBuffer ? 0x252a30 : 0x303840,
                 metalness: 0.25,
                 roughness: 0.65
             })
@@ -929,7 +934,9 @@ function renderMatrixTray()
         gridGeometry.setAttribute("position", new THREE.Float32BufferAttribute(gridPoints, 3));
         matrixTrayGroup.add(new THREE.LineSegments(
             gridGeometry,
-            new THREE.LineBasicMaterial({ color: 0xaeb8c2 })
+            new THREE.LineBasicMaterial({
+                color: isInactiveBuffer ? 0x686e74 : 0xaeb8c2
+            })
         ));
 
         const capacity = tray.rows * tray.columns;
@@ -947,7 +954,9 @@ function renderMatrixTray()
         const partMesh = new THREE.InstancedMesh(
             new THREE.BoxGeometry(1, 1, 1),
             new THREE.MeshStandardMaterial({
-                color: selective && label !== "feeder" ? 0x75b8ff : 0xffc247,
+                color: isInactiveBuffer
+                    ? 0x777d83
+                    : selective && isBuffer ? 0x75b8ff : 0xffc247,
                 metalness: 0.15,
                 roughness: 0.45
             }),
@@ -2136,10 +2145,15 @@ window.setTopView = () =>
     viewMode = "top";
 };
 
-window.setProductionView = () =>
+window.setProductionView = (options = {}) =>
 {
 	console.log("setProductionView - current view : " + viewMode);
-	if (viewMode == "production")
+    if(options.preset)
+    {
+        productionViewIndex = 0;
+        productionRadius = PRESET_PRODUCTION_RADIUS;
+    }
+	else if (viewMode == "production")
 	{
 		productionViewIndex++;
 
@@ -2967,7 +2981,10 @@ window.addEventListener(
 
 window.addEventListener("wheel", (event) =>
 {
-    if(viewMode !== "production")
+    if(
+        viewMode !== "production" ||
+        document.getElementById("selectiveProductionReport").open
+    )
     {
         return;
     }

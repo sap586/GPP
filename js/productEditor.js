@@ -2568,7 +2568,8 @@ async function loadUrlPreset()
         }
         if(
             typeof window.loadMachineLots !== "function" ||
-            typeof window.applyProductToMachine !== "function"
+            typeof window.applyProductToMachine !== "function" ||
+            typeof window.setProductionView !== "function"
         )
         {
             throw new Error("The machine is not ready to load the preset.");
@@ -2587,6 +2588,7 @@ async function loadUrlPreset()
         if(applyEditorProduct(product, componentCount))
         {
             document.getElementById("maxSpeedButton").click();
+            window.setProductionView({ preset: true });
             setStatus("Loaded " + presetName + " product and lot. Start production when ready.", "success");
         }
     }
