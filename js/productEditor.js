@@ -2586,6 +2586,7 @@ async function loadUrlPreset()
         renderPanels();
         if(applyEditorProduct(product, componentCount))
         {
+            document.getElementById("maxSpeedButton").click();
             setStatus("Loaded " + presetName + " product and lot. Start production when ready.", "success");
         }
     }
