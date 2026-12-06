@@ -2514,5 +2514,91 @@ document.addEventListener("keydown", (event) =>
     }
 });
 
+async function loadUrlPreset()
+{
+    const params = new URLSearchParams(window.location.search);
+    const presetName = params.has("preset")
+        ? params.get("preset")
+        : params.keys().next().value;
+    if(!presetName)
+    {
+        return;
+    }
+    if(!/^[a-zA-Z0-9_-]+$/.test(presetName))
+    {
+        setStatus("Preset names may contain only letters, numbers, underscores, and hyphens.", "error");
+        return;
+    }
+
+    setStatus("Loading " + presetName + " preset...", "");
+    try
+    {
+        const [loadedProduct, loadedLot] = await Promise.all([
+            fetch("./Products/" + encodeURIComponent(presetName) + ".json"),
+            fetch("./Lots/" + encodeURIComponent(presetName) + ".json")
+        ]);
+        if(!loadedProduct.ok)
+        {
+            throw new Error("Could not load product file (HTTP " + loadedProduct.status + ").");
+        }
+        if(!loadedLot.ok)
+        {
+            throw new Error("Could not load lot file (HTTP " + loadedLot.status + ").");
+        }
+
+        const productData = await loadedProduct.json();
+        const lotData = await loadedLot.json();
+        const productError = validateProduct(productData);
+        if(productError)
+        {
+            throw new Error("Invalid product: " + productError);
+        }
+        const lotError = validateLot(lotData);
+        if(lotError)
+        {
+            throw new Error("Invalid lot: " + lotError);
+        }
+
+        const componentCount = productData.selectivePlacement?.enabled
+            ? Math.min(lotData.patches.length, lotData.interposers.length)
+            : 1;
+        if(componentCount < 1)
+        {
+            throw new Error("The selective-placement preset needs patches and interposers.");
+        }
+        if(
+            typeof window.loadMachineLots !== "function" ||
+            typeof window.applyProductToMachine !== "function"
+        )
+        {
+            throw new Error("The machine is not ready to load the preset.");
+        }
+
+        const lotResult = window.loadMachineLots(lotData);
+        if(!lotResult.success)
+        {
+            throw new Error(lotResult.message);
+        }
+
+        product = JSON.parse(JSON.stringify(productData));
+        nameInput.value = product.name;
+        selected = { type: "board", id: "board" };
+        renderPanels();
+        if(applyEditorProduct(product, componentCount))
+        {
+            setStatus("Loaded " + presetName + " product and lot. Start production when ready.", "success");
+        }
+    }
+    catch(error)
+    {
+        setStatus("Could not load " + presetName + " preset: " + error.message, "error");
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () =>
+{
+    void loadUrlPreset();
+});
+
 new ResizeObserver(draw).observe(canvas);
 renderPanels();
